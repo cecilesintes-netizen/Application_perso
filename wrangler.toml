@@ -7,4 +7,4 @@ compatibility_date = "2025-06-01"
 binding = "DB"
 database_name = "mon-budget"
 # Remplacez par l'identifiant affiché par : npx wrangler d1 create mon-budget
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "30d67065-b196-4b2b-a05d-1b004feff8b7"
