@@ -29,10 +29,13 @@ et il doit rester simple.
 
 - **Plusieurs revenus** possibles (salaire, aides, autres rentrées…).
 - Le **mois de budget commence le jour où arrive le salaire principal** (ex. du 28 au 27). Cette date se règle, et les autres revenus s'ajoutent au mois en cours.
+- **Début de mois (méthode Kakeibo)** : à l'arrivée du salaire, un écran demande d'abord **combien je veux épargner ce mois-ci**, et comment le répartir sur mes objectifs. Il montre ce qui restera pour vivre et le rapporte à la semaine. Les résolutions du mois précédent y sont rappelées.
 
 ## 5. Page d'accueil — « Il me reste »
 
-- En grand : **le reste réel à dépenser** = revenus du mois − dépenses déjà faites − dépenses obligatoires encore à venir dans le mois.
+- En grand : **le reste réel à dépenser** = revenus du mois − dépenses déjà faites − dépenses obligatoires encore à venir − **épargne prévue du mois**. Il est aussi donné par jour.
+- **Le budget de la semaine en cours** : dépensé, et ce qu'il reste pour la semaine.
+- **L'épargne du mois** : ce qui est déjà mis de côté, comparé à l'épargne prévue.
 - Juste en dessous, **le détail** : revenus, dépenses faites, obligatoires à venir, ainsi que « revenus − dépenses faites ».
 - Le **solde du compte courant** et des **livrets**.
 - La **part des revenus qui part en crédits** (taux d'endettement), **en alerte au-delà de 35 %**.
@@ -48,6 +51,7 @@ et il doit rester simple.
 - Champs : montant, libellé, catégorie, **mode de paiement**, compte, date, note facultative.
 - Modes de paiement : **carte bancaire (débit immédiat)**, **prélèvement**, **espèces**, **virement / chèque** (y compris PayPal, Lydia, Wero).
 - Catégories : **liste proposée d'environ 15 catégories, modifiable** (renommer, ajouter, supprimer).
+- Chaque catégorie appartient à une des **4 familles Kakeibo** : **Survie** (loyer, courses, factures, transport, santé), **Optionnel** (restaurants, shopping, abonnements), **Culture** (livres, sorties culturelles, formations) et **Extra** (imprévus, cadeaux, réparations).
 
 ## 7. Calendrier des dépenses obligatoires et abonnements
 
@@ -71,6 +75,8 @@ et il doit rester simple.
 - **Par catégorie, prévu comparé au réel** : chaque catégorie a un montant prévu ; l'application montre ce qu'il en reste en temps réel, et fait un bilan en fin de mois.
 - Un **budget type recopié chaque mois**, que l'on peut **ajuster pour un mois précis** (Noël, vacances, rentrée…).
 - Les dépenses obligatoires du calendrier sont reprises automatiquement dans le prévisionnel.
+- Une **vue par famille Kakeibo** (prévu comparé au réel pour Survie, Optionnel, Culture, Extra).
+- Un **budget par semaine** : (revenus − obligatoires − épargne prévue) ÷ nombre de semaines du mois, avec le dépensé semaine par semaine.
 
 ## 10. Historique (plusieurs mois et années)
 
@@ -84,9 +90,15 @@ et il doit rester simple.
 - Une page avec **les chiffres et graphiques** : solde jour après jour, catégories en hausse, petites dépenses, prévu comparé au réel.
 - Une section séparée, **qu'on peut masquer**, avec **les raisons et des actions concrètes**.
 
+## 11 bis. Bilan du mois (méthode Kakeibo)
+
+- Les 4 questions du Kakeibo : **Combien avais-je ? Combien voulais-je épargner ? Combien ai-je dépensé (par famille) ? Comment m'améliorer ?**
+- Les 3 premières réponses sont calculées automatiquement. Pour la 4e, je note mes **résolutions**, qui me sont rappelées au début du mois suivant.
+
 ## 12. Objectifs d'épargne
 
-- Chaque objectif a **sa propre page** : montant visé, date visée, déjà mis de côté, montant à mettre par mois, rythme actuel, historique des versements.
+- **Une page qui montre tous les objectifs de façon visuelle** : pour chacun une carte avec sa couleur et son icône, le montant économisé comparé au montant visé, une barre de progression, une mini-courbe et un statut (dans les temps, en retard, sans date). En haut, le **total économisé** et sa courbe d'évolution.
+- Chaque objectif a **sa propre page** : montant économisé, montant visé, date visée, **courbe de progression** (économisé réel, plan pour atteindre l'objectif à temps, projection au rythme actuel), montant à mettre par mois, rythme actuel, historique des versements.
 - **Selon l'objectif**, il peut être :
   - **rattaché à un livret** (il représente une part du solde de ce livret) ;
   - **indépendant** (suivi à part).
@@ -100,15 +112,17 @@ et il doit rester simple.
 ## 14. Écrans prévus (téléphone)
 
 1. Connexion et code PIN
-2. Accueil — « Il me reste », soldes, bandeau de notifications
+2. Début de mois — épargne d'abord (Kakeibo)
+3. Accueil — « Il me reste », semaine en cours, épargne du mois, soldes, bandeau de notifications
 3. Ajouter une opération (bouton +)
 4. Mouvements du compte (par compte, avec le solde après chaque journée)
 5. Calendrier des obligatoires, et ajout d'une échéance
 6. Budget prévisionnel (prévu comparé au réel)
 7. Historique (mois, année, catégorie, recherche)
 8. Analyse — pourquoi je suis à découvert
-9. Objectifs, et page d'un objectif
+8 bis. Bilan du mois (Kakeibo)
+9. Objectifs (page visuelle), et page d'un objectif avec sa courbe
 10. Crédits, et fiche d'un crédit
 11. Réglages (comptes, revenus et jour de paie, catégories, modes de paiement, code PIN)
 
-Navigation en bas de l'écran : **Accueil · Calendrier · [ + ] · Budget · Plus** (dans « Plus » : Historique, Analyse, Objectifs, Crédits, Comptes, Réglages).
+Navigation en bas de l'écran : **Accueil · Calendrier · [ + ] · Budget · Plus** (dans « Plus » : Bilan du mois, Historique, Analyse, Objectifs, Crédits, Comptes, Réglages).
