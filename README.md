@@ -11,7 +11,7 @@ Site de suivi de budget, pensé pour le téléphone : « Il me reste », calendr
 
 1. **Base de données** : Cloudflare › *Storage & Databases* › *D1* › *Create database*, nom `mon-budget`.
    Copiez son **Database ID** et mettez-le dans `wrangler.toml` (ligne `database_id`).
-2. **Tables** : dans la base `mon-budget`, onglet *Console*, collez tout le contenu de `schema.sql` puis *Execute*.
+2. **Tables** : rien à faire, le site les crée tout seul au premier appel.
 3. **Code d'invitation** : *Workers & Pages* › projet › *Settings* › *Variables and Secrets* › *Add* :
    nom `INVITE_CODE`, type *Secret*, valeur de votre choix (il sera demandé pour créer les 2 comptes).
    Facultatif : `MAX_USERS` (2 par défaut).

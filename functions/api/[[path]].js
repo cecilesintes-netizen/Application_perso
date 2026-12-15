@@ -99,6 +99,22 @@ async function body(req) {
   }
 }
 
+/* ---------------- Création automatique des tables (au premier appel) ---------------- */
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users ( id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL DEFAULT '', pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, pin_hash TEXT NOT NULL, pin_salt TEXT NOT NULL, created_at INTEGER NOT NULL )`,
+  `CREATE TABLE IF NOT EXISTS sessions ( token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, unlocked_until INTEGER NOT NULL DEFAULT 0, pin_failures INTEGER NOT NULL DEFAULT 0 )`,
+  `CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)`,
+  `CREATE TABLE IF NOT EXISTS items ( user_id TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, kind, id) )`,
+  `CREATE TABLE IF NOT EXISTS photos ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL, mime TEXT NOT NULL, bytes BLOB NOT NULL, created_at INTEGER NOT NULL )`,
+  `CREATE TABLE IF NOT EXISTS attempts ( key TEXT PRIMARY KEY, count INTEGER NOT NULL, window_start INTEGER NOT NULL )`,
+];
+let schemaReady = false;
+async function ensureSchema(env) {
+  if (schemaReady) return;
+  await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q)));
+  schemaReady = true;
+}
+
 /* ---------------- Routes ---------------- */
 export async function onRequest(ctx) {
   const { request: req, env, params } = ctx;
@@ -111,6 +127,7 @@ export async function onRequest(ctx) {
   if (method !== 'GET' && req.headers.get('x-requested-with') !== 'mon-budget') return fail(403, 'Requête refusée.');
 
   try {
+    await ensureSchema(env);
     /* ----- Authentification ----- */
     if (path === '/auth/register' && method === 'POST') return await register(env, req);
     if (path === '/auth/login' && method === 'POST') return await login(env, req);
