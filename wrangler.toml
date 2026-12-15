@@ -5,6 +5,8 @@ main = "src/worker.js"
 compatibility_date = "2025-06-01"
 # Active l’adresse publique en .workers.dev
 workers_dev = true
+# Garde les variables ajoutées dans le tableau de bord Cloudflare (ex. INVITE_CODE)
+keep_vars = true
 
 # Les fichiers du site (HTML, CSS, JavaScript)
 [assets]
