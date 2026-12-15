@@ -1,0 +1,14 @@
+{
+  "name": "mon-budget",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:local": "wrangler d1 execute mon-budget --local --file=schema.sql",
+    "dev": "wrangler pages dev",
+    "db:remote": "wrangler d1 execute mon-budget --remote --file=schema.sql",
+    "deploy": "wrangler pages deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

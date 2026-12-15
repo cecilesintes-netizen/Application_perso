@@ -1,0 +1,10 @@
+# Configuration Cloudflare Pages + D1 pour Mon Budget
+name = "mon-budget"
+pages_build_output_dir = "public"
+compatibility_date = "2025-06-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mon-budget"
+# Remplacez par l'identifiant affiché par : npx wrangler d1 create mon-budget
+database_id = "00000000-0000-0000-0000-000000000000"
