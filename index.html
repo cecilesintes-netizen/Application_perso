@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mon Budget — où va mon salaire ?</title>
+  <meta name="description" content="Suivez vos dépenses, recettes, économies et objectifs. Comprenez où part votre salaire.">
+  <meta name="theme-color" content="#257de0">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#/">
+        <span class="brand-logo" aria-hidden="true">€</span>
+        <span>Mon Budget</span>
+      </a>
+      <nav class="nav" aria-label="Navigation principale">
+        <a href="#/" data-route="dashboard"><span aria-hidden="true">🏠</span> Tableau de bord</a>
+        <a href="#/depenses" data-route="depenses"><span aria-hidden="true">💸</span> Dépenses</a>
+        <a href="#/recettes" data-route="recettes"><span aria-hidden="true">💰</span> Recettes</a>
+        <a href="#/epargne" data-route="epargne"><span aria-hidden="true">🐷</span> Épargne</a>
+        <a href="#/objectifs" data-route="objectifs"><span aria-hidden="true">🎯</span> Objectifs</a>
+        <a href="#/analyse" data-route="analyse"><span aria-hidden="true">🔍</span> Analyse</a>
+        <a href="#/reglages" data-route="reglages"><span aria-hidden="true">⚙️</span> Réglages</a>
+      </nav>
+      <p class="sidebar-foot">Vos données restent dans ce navigateur. Pensez à les exporter de temps en temps (Réglages).</p>
+    </aside>
+    <div class="backdrop" id="backdrop"></div>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <button class="icon-btn" id="burger" aria-label="Ouvrir le menu">☰</button>
+        <a class="brand small" href="#/"><span class="brand-logo" aria-hidden="true">€</span> Mon Budget</a>
+        <span></span>
+      </header>
+      <div id="demo-banner"></div>
+      <main id="view" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <button class="fab" id="fab" aria-label="Ajouter une opération">+</button>
+  <div id="modal-root"></div>
+  <div id="tip" role="tooltip"></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>
