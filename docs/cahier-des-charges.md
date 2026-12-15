@@ -22,7 +22,11 @@ et il doit rester simple.
 ## 3. Comptes
 
 - Un **compte courant** et **un ou plusieurs livrets d'épargne**, chacun avec son solde.
-- Un virement du compte courant vers un livret n'est pas une dépense : c'est un **transfert** (il réduit le reste du mois, mais il n'est pas compté dans les dépenses).
+- Les **virements entre comptes fonctionnent dans les deux sens** : du compte courant vers un livret (mettre de côté), et **d'un livret vers le compte courant** (reprendre de l'argent).
+  - Un virement n'est **ni une dépense ni une recette** : il ne change pas les revenus du mois.
+  - Vers un livret, il **diminue** « Il me reste » ; depuis un livret, il **l'augmente**.
+  - On indique **sur quel objectif** l'argent est mis ou repris (ou « argent libre »), et l'application montre les soldes avant et après le virement.
+- Chaque livret a **sa propre page de suivi** : solde, répartition entre les objectifs et l'argent libre, total versé et total repris, liste des mouvements dans les deux sens.
 - Pas de découvert autorisé : **tout passage sous zéro déclenche une alerte**.
 
 ## 4. Revenus et mois de budget
@@ -47,7 +51,7 @@ et il doit rester simple.
 ## 6. Saisie des opérations
 
 - **Saisie à la main uniquement** (pas d'import de relevé bancaire).
-- Types : **dépense**, **recette**, **virement vers / depuis un livret**.
+- Types : **dépense**, **recette**, **virement** (compte courant → livret, ou livret → compte courant).
 - Champs : montant, libellé, catégorie, **mode de paiement**, compte, date, note facultative.
 - Modes de paiement : **carte bancaire (débit immédiat)**, **prélèvement**, **espèces**, **virement / chèque** (y compris PayPal, Lydia, Wero).
 - Catégories : **liste proposée d'environ 15 catégories, modifiable** (renommer, ajouter, supprimer).
@@ -116,6 +120,8 @@ et il doit rester simple.
 3. Accueil — « Il me reste », semaine en cours, épargne du mois, soldes, bandeau de notifications
 3. Ajouter une opération (bouton +)
 4. Mouvements du compte (par compte, avec le solde après chaque journée)
+4 bis. Virement entre comptes (dans les deux sens)
+4 ter. Suivi d'un livret
 5. Calendrier des obligatoires, et ajout d'une échéance
 6. Budget prévisionnel (prévu comparé au réel)
 7. Historique (mois, année, catégorie, recherche)
