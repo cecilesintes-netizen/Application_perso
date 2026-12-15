@@ -1,51 +1,20 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Mon Budget — où va mon salaire ?</title>
-  <meta name="description" content="Suivez vos dépenses, recettes, économies et objectifs. Comprenez où part votre salaire.">
-  <meta name="theme-color" content="#257de0">
-  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#F4F5F7">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Mon budget</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23257DE0'/%3E%3Ctext x='32' y='44' font-size='34' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'%3E€%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
-  <div class="app">
-    <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#/">
-        <span class="brand-logo" aria-hidden="true">€</span>
-        <span>Mon Budget</span>
-      </a>
-      <nav class="nav" aria-label="Navigation principale">
-        <a href="#/" data-route="dashboard"><span aria-hidden="true">🏠</span> Tableau de bord</a>
-        <a href="#/depenses" data-route="depenses"><span aria-hidden="true">💸</span> Dépenses</a>
-        <a href="#/recettes" data-route="recettes"><span aria-hidden="true">💰</span> Recettes</a>
-        <a href="#/epargne" data-route="epargne"><span aria-hidden="true">🐷</span> Épargne</a>
-        <a href="#/objectifs" data-route="objectifs"><span aria-hidden="true">🎯</span> Objectifs</a>
-        <a href="#/analyse" data-route="analyse"><span aria-hidden="true">🔍</span> Analyse</a>
-        <a href="#/reglages" data-route="reglages"><span aria-hidden="true">⚙️</span> Réglages</a>
-      </nav>
-      <p class="sidebar-foot">Vos données restent dans ce navigateur. Pensez à les exporter de temps en temps (Réglages).</p>
-    </aside>
-    <div class="backdrop" id="backdrop"></div>
-
-    <div class="main-wrap">
-      <header class="topbar">
-        <button class="icon-btn" id="burger" aria-label="Ouvrir le menu">☰</button>
-        <a class="brand small" href="#/"><span class="brand-logo" aria-hidden="true">€</span> Mon Budget</a>
-        <span></span>
-      </header>
-      <div id="demo-banner"></div>
-      <main id="view" tabindex="-1"></main>
-    </div>
+  <div id="app">
+    <main id="view"><div class="loading">Chargement…</div></main>
   </div>
-
-  <button class="fab" id="fab" aria-label="Ajouter une opération">+</button>
-  <div id="modal-root"></div>
-  <div id="tip" role="tooltip"></div>
-  <div id="toasts" aria-live="polite"></div>
-
+  <nav id="nav" class="nav" aria-label="Navigation principale" hidden></nav>
+  <noscript><p style="padding:24px">Ce site a besoin de JavaScript pour fonctionner.</p></noscript>
   <script type="module" src="assets/js/app.js"></script>
 </body>
 </html>

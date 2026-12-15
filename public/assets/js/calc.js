@@ -1,0 +1,364 @@
+// Tous les calculs : mois de budget, soldes, échéances, « Il me reste », objectifs…
+import { S, SPEND_FAMILIES, dataVersion } from './store.js';
+import { isoOf, daysInMonth, addMonths, monthOf, todayISO, sum, round2, monthLabel, capitalize, fmtDate, monthsBetween } from './utils.js';
+
+/* ---------------- Dates ---------------- */
+const dt = (iso) => new Date(iso + 'T12:00:00');
+export function addDays(iso, n) {
+  const d = dt(iso);
+  d.setDate(d.getDate() + n);
+  return isoOf(d);
+}
+export const diffDays = (a, b) => Math.round((dt(b) - dt(a)) / 86400000);
+export const dateIn = (month, day) => `${month}-${String(Math.min(Math.max(1, day), daysInMonth(month))).padStart(2, '0')}`;
+
+/* ---------------- Mois de budget (commence le jour de paie) ---------------- */
+export const payDay = () => Math.min(31, Math.max(1, Number(S.settings().payDay) || 1));
+
+function periodStartFor(iso) {
+  const P = payDay();
+  const m = monthOf(iso);
+  const s = dateIn(m, P);
+  return iso >= s ? s : dateIn(addMonths(m, -1), P);
+}
+/** Clé du mois de budget (YYYY-MM) : le mois où tombe la plus grande partie de la période. */
+export function keyOf(iso) {
+  const P = payDay();
+  const s = periodStartFor(iso);
+  return P > 15 ? addMonths(monthOf(s), 1) : monthOf(s);
+}
+export function period(key) {
+  const P = payDay();
+  const sm = P > 15 ? addMonths(key, -1) : key;
+  const start = dateIn(sm, P);
+  const end = addDays(dateIn(addMonths(sm, 1), P), -1);
+  return { key, start, end, days: diffDays(start, end) + 1 };
+}
+export const currentKey = () => keyOf(todayISO());
+export const currentPeriod = () => period(currentKey());
+export const inPeriod = (iso, p) => iso >= p.start && iso <= p.end;
+export const periodName = (key) => capitalize(monthLabel(key));
+export const periodRange = (p) => `du ${fmtDate(p.start)} au ${fmtDate(p.end)}`;
+
+/* ---------------- Cache (recalculé quand les données changent) ---------------- */
+let cacheVersion = -1;
+let cache = {};
+function cached(key, fn) {
+  if (cacheVersion !== dataVersion()) {
+    cache = {};
+    cacheVersion = dataVersion();
+  }
+  if (!(key in cache)) cache[key] = fn();
+  return cache[key];
+}
+const txByOcc = () =>
+  cached('occ', () => {
+    const m = new Map();
+    for (const t of S.list('tx')) if (t.scheduleId && t.occurrence) m.set(t.scheduleId + '|' + t.occurrence, t);
+    return m;
+  });
+export const txsIn = (p) => cached('tx' + p.start + p.end, () => S.list('tx').filter((t) => inPeriod(t.date, p)));
+
+/* ---------------- Échéances (prélèvements, revenus, crédits) ---------------- */
+/** Dates des échéances d'une ligne du calendrier entre deux dates. */
+export function occurrences(sc, from, to) {
+  const out = [];
+  if (sc.freq === 'installments') {
+    const first = sc.startDate || todayISO();
+    for (let i = 0; i < (Number(sc.count) || 1); i++) {
+      const d = dateIn(addMonths(monthOf(first), i), Number(sc.day) || Number(first.slice(8)));
+      if (d >= from && d <= to) out.push(d);
+    }
+    return out;
+  }
+  let m = monthOf(from);
+  const last = monthOf(to);
+  while (m <= last) {
+    if (sc.freq !== 'yearly' || Number(m.slice(5)) === Number(sc.month)) {
+      const d = dateIn(m, Number(sc.day) || 1);
+      if (d >= from && d <= to && (!sc.startDate || d >= sc.startDate) && (!sc.endDate || d <= sc.endDate)) out.push(d);
+    }
+    m = addMonths(m, 1);
+  }
+  return out;
+}
+export function scheduleEnd(sc) {
+  if (sc.freq === 'installments') return dateIn(addMonths(monthOf(sc.startDate || todayISO()), (Number(sc.count) || 1) - 1), Number(sc.day) || 1);
+  return sc.endDate || null;
+}
+/** Toutes les échéances d'une période, avec leur état (confirmée, sautée, à venir). */
+export function occList(from, to) {
+  return cached('ol' + from + to, () => {
+    const byOcc = txByOcc();
+    const out = [];
+    for (const sc of S.list('schedule')) {
+      for (const date of occurrences(sc, from, to)) {
+        const tx = byOcc.get(sc.id + '|' + date);
+        const skipped = (sc.skips || []).includes(date);
+        out.push({ sc, date, tx, skipped, pending: !tx && !skipped, amount: tx ? tx.amount : Number(sc.amount) || 0 });
+      }
+    }
+    return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  });
+}
+export const isCredit = (sc) => sc.type === 'credit';
+
+/* ---------------- Soldes des comptes ---------------- */
+export function txEffect(t, accId) {
+  if (t.type === 'expense') return t.accountId === accId ? -t.amount : 0;
+  if (t.type === 'income') return t.accountId === accId ? t.amount : 0;
+  let e = 0;
+  if (t.accountId === accId) e -= t.amount;
+  if (t.toAccountId === accId) e += t.amount;
+  return e;
+}
+export function accountBalance(accId, upTo = null) {
+  const a = S.get('account', accId);
+  if (!a) return 0;
+  const from = a.openingDate || '1900-01-01';
+  let b = Number(a.opening) || 0;
+  for (const t of S.list('tx')) {
+    if (t.date < from || (upTo && t.date > upTo)) continue;
+    b += txEffect(t, accId);
+  }
+  for (const e of S.list('goalentry')) {
+    if (e.fromAccountId === accId && e.date >= from && (!upTo || e.date <= upTo)) b -= e.amount;
+  }
+  return round2(b);
+}
+/** Mouvements d'un compte (opérations + versements d'objectifs pris sur ce compte), du plus récent au plus ancien. */
+export function accountMoves(accId) {
+  const moves = [];
+  for (const t of S.list('tx')) {
+    const eff = txEffect(t, accId);
+    if (eff !== 0 || (t.type !== 'transfer' && t.accountId === accId)) moves.push({ kind: 'tx', t, date: t.date, amount: eff });
+  }
+  for (const e of S.list('goalentry')) {
+    if (e.fromAccountId === accId) moves.push({ kind: 'goal', e, date: e.date, amount: -e.amount });
+  }
+  return moves.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+/* ---------------- Objectifs ---------------- */
+export function goalMoves(g) {
+  const out = [];
+  if (Number(g.initial)) out.push({ date: g.createdAt || '1900-01-01', amount: Number(g.initial), label: 'Déjà mis de côté', initial: true });
+  for (const e of S.list('goalentry')) if (e.goalId === g.id) out.push({ date: e.date, amount: e.amount, label: e.note || (e.amount >= 0 ? 'Versement' : 'Retrait'), entry: e });
+  for (const t of S.list('tx')) {
+    if (t.type !== 'transfer' || t.goalId !== g.id) continue;
+    out.push({ date: t.date, amount: t.toAccountId === g.accountId ? t.amount : -t.amount, label: t.label || 'Virement', tx: t });
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+export function goalSaved(g, upTo = null) {
+  return round2(sum(goalMoves(g).filter((m) => !upTo || m.date <= upTo), (m) => m.amount));
+}
+export function livretSplit(acc) {
+  const balance = accountBalance(acc.id);
+  const goals = S.goals().filter((g) => g.accountId === acc.id).map((g) => ({ g, saved: goalSaved(g) }));
+  const inGoals = sum(goals, (x) => x.saved);
+  return { balance, goals, free: round2(balance - inGoals) };
+}
+/** Nombre de mois de budget de la création à la date visée (au moins 1). */
+export function goalInfo(g) {
+  const saved = goalSaved(g);
+  const target = Number(g.target) || 0;
+  const ratio = target > 0 ? saved / target : 0;
+  const created = g.createdAt || todayISO();
+  const startKey = keyOf(created);
+  const nowKey = currentKey();
+  const endKey = g.deadline ? keyOf(g.deadline) : null;
+  const totalMonths = endKey ? Math.max(1, monthsBetween(startKey, endKey) + 1) : null;
+  const monthsLeft = endKey ? Math.max(1, monthsBetween(nowKey, endKey) + 1) : null;
+  const initial = Number(g.initial) || 0;
+  const plannedMonthly = totalMonths ? Math.max(0, (target - initial) / totalMonths) : Number(g.monthly) || 0;
+  const neededMonthly = monthsLeft ? Math.max(0, (target - saved) / monthsLeft) : Number(g.monthly) || 0;
+  const elapsed = Math.max(1, monthsBetween(startKey, nowKey) + 1);
+  const pace = Math.max(0, (saved - initial) / elapsed);
+  let status = 'nodate';
+  if (target > 0 && saved >= target) status = 'done';
+  else if (endKey) {
+    const expectedNow = initial + plannedMonthly * Math.min(elapsed, totalMonths);
+    status = saved + 0.5 >= expectedNow - plannedMonthly ? 'ontrack' : 'late';
+  }
+  let projectedKey = null;
+  if (saved < target && pace > 0) projectedKey = addMonths(nowKey, Math.ceil((target - saved) / pace) - 1);
+  return { saved, target, ratio, startKey, nowKey, endKey, totalMonths, monthsLeft, plannedMonthly, neededMonthly, pace, status, projectedKey };
+}
+export const GOAL_STATUS = {
+  done: { label: 'Atteint', color: '#067647' },
+  ontrack: { label: 'Dans les temps', color: '#067647' },
+  late: { label: 'En retard', color: '#B54708' },
+  nodate: { label: 'Sans date', color: '#5B6270' },
+};
+/** Montant mis de côté sur un objectif pendant un mois de budget. */
+export function goalMonthAmount(g, key) {
+  const p = period(key);
+  return round2(sum(goalMoves(g).filter((m) => !m.initial && inPeriod(m.date, p)), (m) => m.amount));
+}
+
+/* ---------------- Statistiques d'un mois de budget ---------------- */
+export function stats(key = currentKey()) {
+  return cached('st' + key + payDay(), () => computeStats(key));
+}
+function computeStats(key) {
+  const p = period(key);
+  const today = todayISO();
+  const txs = txsIn(p);
+  const courant = S.courant();
+  const accType = (id) => (S.get('account', id) || {}).type;
+
+  const incomeActual = sum(txs.filter((t) => t.type === 'income'), (t) => t.amount);
+  const spent = sum(txs.filter((t) => t.type === 'expense'), (t) => t.amount);
+  const occ = occList(p.start, p.end);
+  const pending = occ.filter((o) => o.pending);
+  const incomeToCome = sum(pending.filter((o) => o.sc.kind === 'income'), (o) => o.amount);
+  const mandatoryToCome = sum(pending.filter((o) => o.sc.kind !== 'income'), (o) => o.amount);
+  const mandatoryPlanned = sum(occ.filter((o) => !o.skipped && o.sc.kind !== 'income'), (o) => o.amount);
+  const mandatoryDone = sum(occ.filter((o) => o.tx && o.sc.kind !== 'income'), (o) => o.amount);
+
+  let deposited = 0;
+  let withdrawn = 0;
+  for (const t of txs) {
+    if (t.type !== 'transfer') continue;
+    const from = accType(t.accountId);
+    const to = accType(t.toAccountId);
+    if (from === 'courant' && to === 'livret') deposited += t.amount;
+    if (from === 'livret' && to === 'courant') withdrawn += t.amount;
+  }
+  for (const e of S.list('goalentry')) {
+    if (e.fromAccountId && inPeriod(e.date, p)) {
+      if (e.amount >= 0) deposited += e.amount;
+      else withdrawn -= e.amount;
+    }
+  }
+  const netSaved = round2(deposited - withdrawn);
+  const plan = S.get('plan', key);
+  const target = Number(plan?.target) || 0;
+  const income = incomeActual + incomeToCome;
+  const savingsLeft = Math.max(0, target - deposited);
+  const reste = round2(income - spent - mandatoryToCome - netSaved - savingsLeft);
+
+  const isCurrent = inPeriod(today, p);
+  const daysLeft = isCurrent ? diffDays(today, p.end) + 1 : today < p.start ? p.days : 0;
+  const perDay = daysLeft > 0 ? reste / daysLeft : 0;
+
+  // Dépenses par catégorie et par famille
+  const byCat = {};
+  for (const t of txs) if (t.type === 'expense') byCat[t.categoryId || '_'] = (byCat[t.categoryId || '_'] || 0) + t.amount;
+  const byFamily = Object.fromEntries(SPEND_FAMILIES.map((f) => [f, 0]));
+  for (const [cid, v] of Object.entries(byCat)) {
+    const f = (S.get('category', cid) || {}).family;
+    byFamily[SPEND_FAMILIES.includes(f) ? f : 'extra'] += v;
+  }
+
+  // Budget par semaine : (revenus − obligatoires − épargne prévue) réparti sur les semaines du mois
+  const weekBase = Math.max(0, income - mandatoryPlanned - target);
+  const weeks = [];
+  for (let s = p.start, i = 0; s <= p.end; s = addDays(s, 7), i++) {
+    const e = addDays(s, 6) > p.end ? p.end : addDays(s, 6);
+    const days = diffDays(s, e) + 1;
+    const wSpent = sum(txs.filter((t) => t.type === 'expense' && !t.scheduleId && t.date >= s && t.date <= e), (t) => t.amount);
+    weeks.push({ i, start: s, end: e, days, budget: round2((weekBase * days) / p.days), spent: round2(wSpent), current: today >= s && today <= e });
+  }
+  const week = weeks.find((w) => w.current) || null;
+
+  // Crédits et taux d'endettement
+  const credits = occ.filter((o) => isCredit(o.sc) && !o.skipped);
+  const creditMonthly = sum(credits, (o) => o.amount);
+  const incomeRef = income || sum(S.list('schedule').filter((sc) => sc.kind === 'income' && sc.freq === 'monthly'), (sc) => Number(sc.amount) || 0);
+  const debtRatio = incomeRef > 0 ? creditMonthly / incomeRef : 0;
+
+  // Solde du compte courant et solde prévu en fin de mois
+  const balance = courant ? accountBalance(courant.id) : 0;
+  const pendingCourant = pending.filter((o) => !o.sc.accountId || o.sc.accountId === courant?.id);
+  const projected = round2(
+    balance + sum(pendingCourant.filter((o) => o.sc.kind === 'income'), (o) => o.amount) - sum(pendingCourant.filter((o) => o.sc.kind !== 'income'), (o) => o.amount),
+  );
+
+  return {
+    p, key, txs, occ, pending, incomeActual, incomeToCome, income, spent, mandatoryToCome, mandatoryPlanned, mandatoryDone,
+    deposited: round2(deposited), withdrawn: round2(withdrawn), netSaved, target, savingsLeft, reste, isCurrent, daysLeft, perDay,
+    byCat, byFamily, weeks, week, weekBase, creditMonthly, debtRatio, balance, projected, plan,
+  };
+}
+
+/* ---------------- Budget prévisionnel ---------------- */
+/** Montant prévu pour une catégorie : ajustement du mois, sinon budget type, sinon ses prélèvements du calendrier. */
+export function plannedFor(key, cat) {
+  const b = S.get('budget', key);
+  if (b && b.amounts && b.amounts[cat.id] != null) return Number(b.amounts[cat.id]) || 0;
+  if (Number(cat.budget)) return Number(cat.budget);
+  const p = period(key);
+  return sum(occList(p.start, p.end).filter((o) => !o.skipped && o.sc.kind !== 'income' && o.sc.categoryId === cat.id), (o) => o.amount);
+}
+export function budgetRows(key) {
+  const st = stats(key);
+  return S.categories('spend').map((c) => {
+    const planned = round2(plannedFor(key, c));
+    const actual = round2(st.byCat[c.id] || 0);
+    return { c, planned, actual, ratio: planned > 0 ? actual / planned : actual > 0 ? Infinity : 0 };
+  });
+}
+
+/* ---------------- Solde jour par jour (réel puis prévu) ---------------- */
+export function dailyBalance(key = currentKey()) {
+  const st = stats(key);
+  const courant = S.courant();
+  if (!courant) return [];
+  const today = todayISO();
+  const pts = [];
+  let projected = null;
+  const first = courant.openingDate && courant.openingDate > st.p.start && courant.openingDate <= st.p.end ? courant.openingDate : st.p.start;
+  for (let d = first; d <= st.p.end; d = addDays(d, 1)) {
+    if (d <= today) {
+      pts.push({ date: d, value: accountBalance(courant.id, d), future: false });
+    } else {
+      if (projected === null) {
+        projected = accountBalance(courant.id, today);
+        // les échéances en retard non confirmées sont comptées aujourd'hui
+        for (const o of st.pending) if (o.date <= today && (!o.sc.accountId || o.sc.accountId === courant.id)) projected += o.sc.kind === 'income' ? o.amount : -o.amount;
+        if (pts.length) pts[pts.length - 1].projectedStart = projected;
+      }
+      for (const o of st.pending) if (o.date === d && (!o.sc.accountId || o.sc.accountId === courant.id)) projected += o.sc.kind === 'income' ? o.amount : -o.amount;
+      pts.push({ date: d, value: round2(projected), future: true });
+    }
+  }
+  return pts;
+}
+
+/* ---------------- Notifications du bandeau ---------------- */
+export function notifications() {
+  const out = [];
+  const today = todayISO();
+  const tomorrow = addDays(today, 1);
+  const key = currentKey();
+  const st = stats(key);
+  // Échéances en retard ou du jour, à confirmer (mois en cours et précédent)
+  // Échéances à confirmer : depuis le mois précédent, mais pas avant le mois où le suivi a commencé
+  const opening = S.courant()?.openingDate;
+  let from = period(addMonths(key, -1)).start;
+  if (opening) from = from > period(keyOf(opening)).start ? from : period(keyOf(opening)).start;
+  const due = occList(from, today).filter((o) => o.pending && (!o.sc.startDate || o.date >= o.sc.startDate));
+  for (const o of due) out.push({ type: 'confirm', o });
+  for (const o of occList(tomorrow, tomorrow).filter((x) => x.pending)) out.push({ type: 'tomorrow', o });
+  if (!st.plan && st.isCurrent) out.push({ type: 'newmonth' });
+  if (S.courant() && st.balance < 0) out.push({ type: 'negative', value: st.balance });
+  else if (S.courant() && st.projected < 0) out.push({ type: 'projected', value: st.projected });
+  for (const r of budgetRows(key)) if (r.planned > 0 && r.ratio >= 0.8) out.push({ type: 'budget', r });
+  if (st.debtRatio > 0.35) out.push({ type: 'debt', value: st.debtRatio });
+  return out;
+}
+
+/* ---------------- Historique ---------------- */
+export function lastKeys(n, endKey = currentKey()) {
+  return Array.from({ length: n }, (_, i) => addMonths(endKey, i - n + 1));
+}
+export function yearTotals(year) {
+  const res = {};
+  for (const t of S.list('tx')) {
+    if (t.type !== 'expense' || keyOf(t.date).slice(0, 4) !== String(year)) continue;
+    res[t.categoryId || '_'] = (res[t.categoryId || '_'] || 0) + t.amount;
+  }
+  return res;
+}

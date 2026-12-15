@@ -1,6 +1,6 @@
 # Mon Budget — cahier des charges
 
-> Statut : **à valider**. Rien n'est codé tant que ce document n'est pas validé.
+> Statut : **validé** et codé.
 
 ## 1. Objectif
 

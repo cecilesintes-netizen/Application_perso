@@ -134,10 +134,12 @@ button.item, a.item { cursor: pointer; }
 /* Puces de choix */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .chip { min-height: 40px; padding: 0 12px; border-radius: 20px; border: 1px solid var(--field); background: #fff; color: var(--ink-2); font-size: 13px; }
-.chip[aria-pressed='true'] { border: 2px solid var(--blue); background: var(--blue-soft); color: var(--blue-text); font-weight: 600; }
+a.chip { display: inline-flex; align-items: center; }
+.chip[aria-pressed='true'], .chip[aria-current='true'] { border: 2px solid var(--blue); background: var(--blue-soft); color: var(--blue-text); font-weight: 600; }
 .seg { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; background: #e6e8ec; border-radius: 12px; padding: 4px; }
 .seg button { height: 38px; border-radius: 9px; border: 0; background: transparent; color: var(--ink-2); font-size: 14px; }
-.seg button[aria-pressed='true'] { background: #fff; font-weight: 600; color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
+.seg a { height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; color: var(--ink-2); font-size: 14px; padding: 0 6px; text-align: center; }
+.seg button[aria-pressed='true'], .seg a[aria-current='true'] { background: #fff; font-weight: 600; color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
 
 /* Formulaires */
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--sub); }
@@ -160,9 +162,9 @@ button.item, a.item { cursor: pointer; }
 /* Calendrier */
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cal .dow { font-size: 12px; color: var(--sub); text-align: center; }
-.cal button { height: 46px; border-radius: 12px; border: 0; background: transparent; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--ink); }
-.cal button.today { border: 2px solid var(--blue); font-weight: 600; }
-.cal button[aria-pressed='true'] { background: var(--ink); color: #fff; font-weight: 700; }
+.cal a { height: 46px; border-radius: 12px; border: 0; background: transparent; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--ink); }
+.cal a.today { border: 2px solid var(--blue); font-weight: 600; }
+.cal a[aria-pressed='true'] { background: var(--ink); color: #fff; font-weight: 700; }
 .cal .dots { display: flex; gap: 2px; height: 6px; }
 .cal .dots i { width: 6px; height: 6px; border-radius: 50%; }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--sub); }

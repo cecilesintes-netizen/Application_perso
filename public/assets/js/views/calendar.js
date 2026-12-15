@@ -1,0 +1,247 @@
+// Calendrier des obligatoires, fiche d'une échéance, crédits.
+import { S } from '../store.js';
+import { occList, occurrences, scheduleEnd, stats, currentKey, isCredit, addDays, dateIn } from '../calc.js';
+import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, monthOf, monthLabel, capitalize, daysInMonth, sum } from '../utils.js';
+import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar } from '../ui.js';
+import { bindOccButtons, occButtons } from '../actions.js';
+import { go, back } from '../router.js';
+
+export const SC_TYPES = {
+  fixe: { label: 'Charge fixe', color: '#257DE0' },
+  abonnement: { label: 'Abonnement', color: '#E8692A' },
+  credit: { label: 'Crédit', color: '#6A4CE2' },
+  fractionne: { label: 'Paiement fractionné', color: '#D92D73' },
+  revenu: { label: 'Revenu', color: '#067647' },
+};
+export const scType = (sc) => (sc.kind === 'income' ? 'revenu' : sc.type || 'fixe');
+const FREQ = { monthly: 'mensuelle', yearly: 'annuelle', installments: 'en plusieurs fois' };
+
+function occMeta(o) {
+  const sc = o.sc;
+  let extra = FREQ[sc.freq] || '';
+  if (sc.freq === 'installments') {
+    const all = occurrences(sc, '1900-01-01', '2999-12-31');
+    extra = `échéance ${all.indexOf(o.date) + 1} sur ${all.length}`;
+  } else if (isCredit(sc) && sc.endDate) {
+    extra = `crédit · ${occurrences(sc, o.date, sc.endDate).length} échéances restantes`;
+  }
+  return `${fmtDate(o.date)} · ${extra} · ${esc(sc.kind === 'income' ? 'revenu' : S.modeLabel(sc.mode || 'prelevement').toLowerCase())}`;
+}
+function occState(o) {
+  if (o.tx) return `<span class="tag" style="background:var(--green-soft);color:var(--green)">${o.sc.kind === 'income' ? 'reçu' : 'prélevé'} ✓</span>`;
+  if (o.skipped) return '<span class="tag">pas ce mois-ci</span>';
+  if (o.date <= todayISO()) return '<span class="tag" style="background:var(--orange-soft);color:var(--orange-strong)">à confirmer</span>';
+  return '';
+}
+
+/* ---------------- Calendrier ---------------- */
+export function calendrier(root, params, query) {
+  const month = query.get('m') || monthOf(todayISO());
+  const today = todayISO();
+  const sel = query.get('d') || (monthOf(today) === month ? today : `${month}-01`);
+  const first = `${month}-01`;
+  const last = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
+  const occ = occList(first, last);
+  const byDay = {};
+  for (const o of occ) (byDay[o.date] ||= []).push(o);
+  const startDow = (new Date(first + 'T12:00:00').getDay() + 6) % 7;
+  const cells = [];
+  for (let i = 0; i < startDow; i++) cells.push('<span></span>');
+  for (let d = 1; d <= daysInMonth(month); d++) {
+    const iso = dateIn(month, d);
+    const dots = (byDay[iso] || []).slice(0, 3).map((o) => `<i style="background:${o.skipped ? '#C9CDD4' : SC_TYPES[scType(o.sc)].color};${o.tx ? 'opacity:.45' : ''}"></i>`).join('');
+    cells.push(`<a href="#/calendrier?m=${month}&d=${iso}" class="${iso === today ? 'today' : ''}" aria-pressed="${iso === sel}" aria-label="${fmtDayLong(iso)}${byDay[iso] ? ', ' + byDay[iso].length + ' échéance(s)' : ''}">${d}<span class="dots">${dots}</span></a>`);
+  }
+  const dayList = byDay[sel] || [];
+  const toCome = occ.filter((o) => o.pending && o.date >= today && o.sc.kind !== 'income');
+  const actionable = [...dayList, ...toCome];
+  const line = (o, i, showButtons) => `<div class="item" style="flex-wrap:wrap"><a href="#/echeance/${o.sc.id}" style="color:inherit;flex:1;min-width:0"><div>${esc(o.sc.label)} ${occState(o)}</div><div class="meta">${occMeta(o)}</div></a><b class="${o.sc.kind === 'income' ? 'pos' : ''}">${signed(o.sc.kind === 'income' ? o.amount : -o.amount)}</b>
+    ${showButtons && o.pending && o.date <= today ? `<div class="note warn" style="width:100%;margin-top:6px;padding:8px 10px">${occButtons(o, i)}</div>` : ''}
+    ${(o.tx || o.skipped) && showButtons ? `<div style="width:100%"><button class="link-btn small" data-act="occ-undo" data-i="${i}">Annuler</button></div>` : ''}</div>`;
+  root.innerHTML = `<div class="screen">
+    <div class="head"><h1>Calendrier</h1><a class="pill-btn" href="#/echeance/new">+ Échéance</a></div>
+    <div class="card">
+      <div class="period"><a class="icon-btn" href="#/calendrier?m=${addMonths(month, -1)}" aria-label="Mois précédent">‹</a><div class="label"><b>${capitalize(monthLabel(month))}</b></div><a class="icon-btn" href="#/calendrier?m=${addMonths(month, 1)}" aria-label="Mois suivant">›</a></div>
+      <div class="cal" style="margin-top:10px">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span class="dow">${d}</span>`).join('')}${cells.join('')}</div>
+      <div class="legend" style="margin-top:10px">${Object.values(SC_TYPES).map((t) => `<span><i style="background:${t.color}"></i>${t.label}</span>`).join('')}</div>
+    </div>
+    <div class="card tight"><div style="padding-top:12px"><h2>${fmtDayLong(sel)}</h2></div>
+      ${dayList.length ? dayList.map((o, i) => line(o, i, true)).join('') : '<div class="empty" style="padding:14px">Rien de prévu ce jour-là.</div>'}</div>
+    <div class="card tight"><div class="row" style="padding-top:12px"><h2>Encore à venir ce mois-ci</h2><b>${signed(-sum(toCome, (o) => o.amount), true)}</b></div>
+      ${toCome.length ? toCome.map((o, i) => line(o, dayList.length + i, false)).join('') : '<div class="empty" style="padding:14px">Plus rien à venir ce mois-ci.</div>'}</div>
+    <a class="card row" href="#/credits" style="color:inherit"><b>Mes crédits</b><span class="muted">›</span></a>
+  </div>`;
+  bindOccButtons(root, actionable);
+}
+
+/* ---------------- Ajouter / modifier une échéance ---------------- */
+export function echeance(root, params, query) {
+  const isNew = params.id === 'new';
+  const sc = isNew ? null : S.get('schedule', params.id);
+  if (!isNew && !sc) return go('#/calendrier');
+  const presetKind = query.get('kind') === 'income' ? 'income' : 'expense';
+  const st = {
+    kind: sc?.kind || presetKind,
+    type: sc?.type || (query.get('type') === 'credit' ? 'credit' : 'fixe'),
+    freq: sc?.freq || 'monthly',
+    tracking: sc?.tracking || 'full',
+  };
+  const courant = S.courant();
+  const today = todayISO();
+  function render() {
+    const f = (k, d = '') => esc(sc?.[k] ?? d);
+    const income = st.kind === 'income';
+    const credit = !income && st.type === 'credit';
+    root.innerHTML = `<div class="screen no-nav">
+      <div class="topbar"><button class="link-btn" data-act="cancel">Annuler</button><h1>${isNew ? (income ? 'Nouveau revenu' : 'Nouvelle échéance') : 'Modifier'}</h1><div></div></div>
+      <p class="sub">${income ? 'Un revenu qui revient : salaire, CAF, pension… Il compte dans les revenus du mois et se confirme d\'un clic.' : 'Une dépense obligatoire qui revient : loyer, abonnement, crédit, paiement en plusieurs fois…'}</p>
+      ${seg('kind', [['expense', 'Dépense'], ['income', 'Revenu']], st.kind)}
+      <label class="field">Nom<input id="label" value="${f('label')}" placeholder="${income ? 'ex. Salaire' : 'ex. Loyer, Netflix, Fnac TV…'}"></label>
+      <label class="field">Montant de chaque échéance (€)<input id="amount" inputmode="decimal" value="${sc ? String(sc.amount).replace('.', ',') : ''}" placeholder="0,00"></label>
+      ${!income ? `<div class="field">Type${chips('type', Object.entries(SC_TYPES).filter(([k]) => k !== 'revenu').map(([k, v]) => [k, v.label]), st.type)}</div>` : ''}
+      <div class="field">Fréquence${seg('freq', [['monthly', 'Mensuelle'], ['yearly', 'Annuelle'], ...(income ? [] : [['installments', 'En plusieurs fois']])], st.freq)}</div>
+      ${st.freq === 'installments' ? `<div class="grid2"><label class="field">Nombre d'échéances<input id="count" inputmode="numeric" value="${f('count', 4)}"></label><label class="field">Première échéance<input id="startDate" type="date" value="${f('startDate', today)}"></label></div><div class="sub" id="instInfo"></div>`
+      : `<div class="grid2"><label class="field">Jour du mois<input id="day" inputmode="numeric" value="${f('day', income ? S.settings().payDay || 1 : Number(today.slice(8)))}"></label>
+        ${st.freq === 'yearly' ? `<label class="field">Mois<select id="month">${options(Array.from({ length: 12 }, (_, i) => [i + 1, capitalize(monthLabel(`2026-${String(i + 1).padStart(2, '0')}`, 'month'))]), sc?.month || Number(today.slice(5, 7)))}</select></label>` : `<label class="field">À partir du<input id="startDate" type="date" value="${f('startDate', today)}"></label>`}</div>
+        ${st.freq === 'yearly' ? `<label class="field">À partir du<input id="startDate" type="date" value="${f('startDate', today)}"></label>` : ''}
+        <label class="field">${credit ? 'Dernière échéance (fin du crédit)' : 'Jusqu\'au (facultatif)'}<input id="endDate" type="date" value="${f('endDate')}"></label>`}
+      ${credit ? `<div class="card"><h2>Suivi du crédit</h2>${seg('tracking', [['full', 'Suivi complet'], ['simple', 'Simple mensualité']], st.tracking)}
+        ${st.tracking === 'full' ? `<label class="field" style="margin-top:10px">Montant emprunté (€)<input id="borrowed" inputmode="decimal" value="${f('borrowed')}"></label><p class="sub" style="margin-top:6px">Le capital restant dû est estimé à partir du montant emprunté et des échéances restantes.</p>` : '<p class="sub" style="margin-top:8px">La mensualité apparaît dans le calendrier et compte dans le taux d\'endettement.</p>'}</div>` : ''}
+      <label class="field">Catégorie<select id="cat">${options([], '', 'Choisir…')}${categoryOptions(income ? 'income' : 'expense', sc?.categoryId || (income ? 'salaire' : credit ? 'credits' : st.type === 'abonnement' ? 'abonnements' : ''))}</select></label>
+      <div class="grid2">${!income ? `<label class="field">Paiement<select id="mode">${options(S.modes().map((m) => [m.id, m.label]), sc?.mode || 'prelevement')}</select></label>` : ''}
+        <label class="field">Compte<select id="acc">${options(S.accounts().map((a) => [a.id, a.name]), sc?.accountId || courant?.id)}</select></label></div>
+      <div class="form-error" id="err" role="alert"></div>
+      <button class="btn block big" data-act="save">${isNew ? 'Ajouter au calendrier' : 'Enregistrer'}</button>
+      ${!isNew ? '<button class="btn block danger" data-act="delete">Supprimer cette échéance</button>' : ''}
+    </div>`;
+    bindChoices(root, (name, v) => {
+      keep();
+      st[name] = v;
+      if (name === 'kind' && v === 'income') st.freq = st.freq === 'installments' ? 'monthly' : st.freq;
+      render();
+    });
+    const q = (s) => root.querySelector(s);
+    q('[data-act="cancel"]').addEventListener('click', () => back('#/calendrier'));
+    q('[data-act="save"]').addEventListener('click', save);
+    q('[data-act="delete"]')?.addEventListener('click', remove);
+    const info = () => {
+      const el = q('#instInfo');
+      if (!el) return;
+      const n = Math.max(1, parseInt(q('#count').value) || 1);
+      const s = q('#startDate').value || today;
+      const end = scheduleEnd({ freq: 'installments', count: n, startDate: s, day: Number(s.slice(8)) });
+      el.textContent = `Dernière échéance : ${fmtDate(end, { day: 'numeric', month: 'long', year: 'numeric' })} · total ${money((parseAmount(q('#amount').value) || 0) * n)}`;
+    };
+    ['#count', '#startDate', '#amount'].forEach((s) => q(s)?.addEventListener('input', info));
+    info();
+  }
+  // garde les valeurs saisies quand on change d'option
+  let draft = {};
+  function keep() {
+    root.querySelectorAll('input[id],select[id]').forEach((el) => (draft[el.id] = el.value));
+  }
+  const origRender = render;
+  render = function () {
+    origRender();
+    for (const [id, v] of Object.entries(draft)) {
+      const el = root.querySelector('#' + id);
+      if (el && v !== '') el.value = v;
+    }
+  };
+
+  async function save(e) {
+    const q = (s) => root.querySelector(s);
+    const err = q('#err');
+    const label = q('#label').value.trim();
+    const amount = round2(parseAmount(q('#amount').value));
+    if (!label) return (err.textContent = 'Indiquez un nom.');
+    if (!Number.isFinite(amount) || amount <= 0) return (err.textContent = 'Indiquez un montant supérieur à 0.');
+    const data = {
+      ...(sc || {}),
+      label,
+      amount,
+      kind: st.kind,
+      type: st.kind === 'income' ? 'revenu' : st.type,
+      freq: st.freq,
+      categoryId: q('#cat').value || null,
+      mode: st.kind === 'income' ? 'virement' : q('#mode').value,
+      accountId: q('#acc').value,
+      skips: sc?.skips || [],
+    };
+    if (st.freq === 'installments') {
+      data.count = Math.max(1, parseInt(q('#count').value) || 1);
+      data.startDate = q('#startDate').value || today;
+      data.day = Number(data.startDate.slice(8));
+      data.endDate = scheduleEnd(data);
+    } else {
+      const day = parseInt(q('#day').value);
+      if (!(day >= 1 && day <= 31)) return (err.textContent = 'Le jour du mois doit être entre 1 et 31.');
+      data.day = day;
+      data.startDate = q('#startDate').value || today;
+      data.endDate = q('#endDate').value || null;
+      if (st.freq === 'yearly') data.month = Number(q('#month').value);
+      delete data.count;
+    }
+    if (data.type === 'credit') {
+      data.tracking = st.tracking;
+      data.borrowed = st.tracking === 'full' ? round2(parseAmount(q('#borrowed')?.value) || 0) : null;
+      if (st.tracking === 'full' && !data.endDate) return (err.textContent = 'Indiquez la date de la dernière échéance du crédit.');
+    }
+    e.target.disabled = true;
+    try {
+      await S.put('schedule', data);
+      toast(isNew ? 'Ajouté au calendrier' : 'Échéance enregistrée');
+      back('#/calendrier');
+    } catch (x) {
+      err.textContent = x.message;
+      e.target.disabled = false;
+    }
+  }
+  async function remove() {
+    if (!(await confirmBox('Supprimer cette échéance ?', 'Les opérations déjà confirmées restent dans l\'historique.', 'Supprimer', true))) return;
+    try {
+      await S.del('schedule', sc.id);
+      toast('Échéance supprimée');
+      back('#/calendrier');
+    } catch (x) {
+      toast(x.message, true);
+    }
+  }
+  render();
+}
+
+/* ---------------- Crédits ---------------- */
+export function creditInfo(sc) {
+  const today = todayISO();
+  const start = sc.startDate || today;
+  const end = scheduleEnd(sc) || addDays(today, 3650);
+  const all = occurrences(sc, start, end);
+  const left = occurrences(sc, addDays(today, 1), end).filter((d) => !(sc.skips || []).includes(d)).length;
+  const total = all.length;
+  const borrowed = Number(sc.borrowed) || 0;
+  const remaining = total ? round2((borrowed * left) / total) : 0;
+  return { total, left, done: total - left, borrowed, remaining, repaid: round2(borrowed - remaining), ratio: total ? (total - left) / total : 0, end };
+}
+export function credits(root) {
+  const st = stats(currentKey());
+  const list = S.list('schedule').filter(isCredit);
+  const pctV = Math.round(st.debtRatio * 100);
+  root.innerHTML = `<div class="screen">
+    ${topbar('Mes crédits', { back: '#/plus' })}
+    <div class="card"><div class="row"><h2>Taux d'endettement</h2><b class="${pctV > 35 ? 'neg' : 'pos'}">${pctV} % ${pctV > 35 ? '⚠' : '✓'}</b></div>
+      ${bar(st.debtRatio / 0.35, pctV > 35 ? 'var(--red)' : 'var(--violet)')}
+      <p class="sub" style="margin-top:6px">${money(st.creditMonthly, true)} de mensualités sur ${money(st.income, true)} de revenus · alerte au-delà de 35 %</p></div>
+    ${list.length ? list.map((sc) => {
+      const ci = creditInfo(sc);
+      const full = sc.tracking !== 'simple' && ci.borrowed > 0;
+      return `<a class="card" href="#/echeance/${sc.id}" style="color:inherit">
+        <div class="row"><h2>${esc(sc.label)}</h2><span class="tag">${full ? 'suivi complet' : 'simple mensualité'}</span></div>
+        <div class="sub">${money(sc.amount, true)}/mois · prélevé le ${sc.day}${sc.endDate ? ' · fin en ' + monthLabel(monthOf(ci.end)) : ''}</div>
+        ${full ? `<div class="grid2" style="margin-top:10px"><div class="stat"><span class="label">Remboursé</span><b>${money(ci.repaid, true)}</b></div><div class="stat"><span class="label">Reste dû (estimé)</span><b>${money(ci.remaining, true)}</b></div></div>
+          ${bar(ci.ratio, 'var(--violet)')}<div class="sub" style="margin-top:6px">${Math.round(ci.ratio * 100)} % · ${ci.left} échéances restantes sur ${ci.total}</div>`
+        : sc.endDate ? `<div class="sub" style="margin-top:6px">${ci.left} échéances restantes</div>` : ''}
+      </a>`;
+    }).join('') : '<div class="card empty">Aucun crédit enregistré.</div>'}
+    <a class="btn block secondary" href="#/echeance/new?type=credit">+ Ajouter un crédit</a>
+  </div>`;
+}
