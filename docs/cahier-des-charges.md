@@ -104,6 +104,9 @@ et il doit rester simple.
 - **Une page qui montre tous les objectifs de façon visuelle** : pour chacun une carte avec sa couleur et son icône, le montant économisé comparé au montant visé, une barre de progression, une mini-courbe et un statut (dans les temps, en retard, sans date). En haut, le **total économisé** et sa courbe d'évolution.
 - Chaque objectif a **sa propre page** : montant économisé, montant visé, date visée, **courbe de progression** (économisé réel, plan pour atteindre l'objectif à temps, projection au rythme actuel), montant à mettre par mois, rythme actuel, historique des versements.
 - **Chaque objectif a une photo** (ex. la plage des vacances, la voiture visée), prise avec le téléphone ou choisie dans la galerie, et que l'on peut changer à tout moment. La photo apparaît sur la carte de l'objectif et en haut de sa page.
+- **Suivi en batterie et en pourcentage** :
+  - sur chaque carte et en haut de la page, une **batterie horizontale** se remplit avec le pourcentage atteint ;
+  - sur la page de l'objectif, une **batterie par mois** montre le pourcentage du montant mensuel prévu qui a été mis de côté : vert à 100 %, orange de 50 à 99 %, rouge sous 50 %. Les mois à venir sont en pointillés, et un message dit combien il manque pour remplir la batterie du mois en cours.
 - Sa page montre aussi les **étapes franchies** (25 %, 50 %, 75 %, 100 %).
 - **Créer un objectif** : photo, nom, montant visé, date visée (facultative), livret ou suivi à part, couleur, montant déjà mis de côté. L'application calcule tout de suite combien mettre de côté par mois.
 - **Selon l'objectif**, il peut être :
