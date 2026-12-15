@@ -16,9 +16,9 @@ Site de suivi de budget, pensé pour le téléphone : « Il me reste », calendr
    nom `INVITE_CODE`, type *Secret*, valeur de votre choix (il sera demandé pour créer les 2 comptes).
    Facultatif : `MAX_USERS` (2 par défaut).
 4. Relancez la construction (*Deployments* › *Retry build*), ou envoyez une modification sur GitHub.
-5. L’adresse du site est affichée dans la page du Worker : `https://mon-budget.<votre-compte>.workers.dev`.
+5. L’adresse du site est affichée dans la page du Worker : `https://application-perso.<votre-compte>.workers.dev`.
 
-Le projet Cloudflare est un **Worker** relié à GitHub : commande de déploiement `npx wrangler deploy`. Le nom du Worker doit être celui indiqué dans `wrangler.toml` (`mon-budget`).
+Le projet Cloudflare est un **Worker** relié à GitHub : commande de déploiement `npx wrangler deploy`. Le nom du Worker doit être celui indiqué dans `wrangler.toml` (`application-perso`).
 
 ## Tester sur un ordinateur
 

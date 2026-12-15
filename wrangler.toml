@@ -1,8 +1,10 @@
 # Configuration Cloudflare Workers + D1 pour Mon Budget
 # « name » doit être exactement le nom du Worker dans Cloudflare.
-name = "mon-budget"
+name = "application-perso"
 main = "src/worker.js"
 compatibility_date = "2025-06-01"
+# Active l’adresse publique en .workers.dev
+workers_dev = true
 
 # Les fichiers du site (HTML, CSS, JavaScript)
 [assets]
