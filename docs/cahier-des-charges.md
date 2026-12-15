@@ -1,0 +1,114 @@
+# Mon Budget — cahier des charges
+
+> Statut : **à valider**. Rien n'est codé tant que ce document n'est pas validé.
+
+## 1. Objectif
+
+Savoir exactement où va l'argent du mois, combien il reste vraiment, et comprendre
+pourquoi le compte finit à découvert. Le site est pensé **d'abord pour le téléphone**,
+et il doit rester simple.
+
+## 2. Utilisateurs et accès
+
+| Sujet | Décision |
+|---|---|
+| Utilisateurs | 2 personnes, **chacune a son propre budget** |
+| Confidentialité | **Totalement privé** : chacun ne voit que ses comptes, ses opérations, ses objectifs |
+| Stockage | **En ligne** (base de données Cloudflare) : mêmes données sur téléphone et ordinateur |
+| Connexion | **E-mail + mot de passe** une fois, puis **code PIN à 4 chiffres** à chaque ouverture |
+| Format | Site web (pas d'installation sur l'écran d'accueil) |
+| Apparence | **Thème clair** |
+
+## 3. Comptes
+
+- Un **compte courant** et **un ou plusieurs livrets d'épargne**, chacun avec son solde.
+- Un virement du compte courant vers un livret n'est pas une dépense : c'est un **transfert** (il réduit le reste du mois, mais il n'est pas compté dans les dépenses).
+- Pas de découvert autorisé : **tout passage sous zéro déclenche une alerte**.
+
+## 4. Revenus et mois de budget
+
+- **Plusieurs revenus** possibles (salaire, aides, autres rentrées…).
+- Le **mois de budget commence le jour où arrive le salaire principal** (ex. du 28 au 27). Cette date se règle, et les autres revenus s'ajoutent au mois en cours.
+
+## 5. Page d'accueil — « Il me reste »
+
+- En grand : **le reste réel à dépenser** = revenus du mois − dépenses déjà faites − dépenses obligatoires encore à venir dans le mois.
+- Juste en dessous, **le détail** : revenus, dépenses faites, obligatoires à venir, ainsi que « revenus − dépenses faites ».
+- Le **solde du compte courant** et des **livrets**.
+- La **part des revenus qui part en crédits** (taux d'endettement), **en alerte au-delà de 35 %**.
+- Un **bandeau de notifications en haut du site** (pas de notification sur le téléphone) :
+  - un prélèvement à confirmer, ou prévu demain ;
+  - une catégorie qui atteint **80 % de son budget** ;
+  - un solde prévu sous zéro.
+
+## 6. Saisie des opérations
+
+- **Saisie à la main uniquement** (pas d'import de relevé bancaire).
+- Types : **dépense**, **recette**, **virement vers / depuis un livret**.
+- Champs : montant, libellé, catégorie, **mode de paiement**, compte, date, note facultative.
+- Modes de paiement : **carte bancaire (débit immédiat)**, **prélèvement**, **espèces**, **virement / chèque** (y compris PayPal, Lydia, Wero).
+- Catégories : **liste proposée d'environ 15 catégories, modifiable** (renommer, ajouter, supprimer).
+
+## 7. Calendrier des dépenses obligatoires et abonnements
+
+- Vue **grille du mois** avec des pastilles les jours de prélèvement ; en touchant un jour, la **liste détaillée** apparaît.
+- Fréquences possibles :
+  - **mensuelle** (loyer, téléphone, abonnements…) ;
+  - **annuelle** (assurance auto, taxe foncière…) : elle compte **uniquement le mois où elle tombe** ;
+  - **paiement en plusieurs fois** (avec un nombre d'échéances et une date de fin).
+- Quand la date arrive : **confirmation d'un clic** (« Loyer 750 € — prélevé ? » → Valider / Corriger le montant / Pas ce mois-ci).
+- Pas d'épargne automatique programmée : l'épargne se fait **à la main**.
+
+## 8. Crédits
+
+- **Au choix pour chaque crédit** :
+  - **suivi complet** : mensualité, jour de prélèvement, capital restant dû, date de fin, échéances restantes, barre de progression ;
+  - **simple mensualité** : il apparaît comme un prélèvement dans le calendrier.
+- Dans les deux cas, la mensualité apparaît dans le calendrier, à confirmer d'un clic, et elle compte dans le taux d'endettement.
+
+## 9. Budget prévisionnel
+
+- **Par catégorie, prévu comparé au réel** : chaque catégorie a un montant prévu ; l'application montre ce qu'il en reste en temps réel, et fait un bilan en fin de mois.
+- Un **budget type recopié chaque mois**, que l'on peut **ajuster pour un mois précis** (Noël, vacances, rentrée…).
+- Les dépenses obligatoires du calendrier sont reprises automatiquement dans le prévisionnel.
+
+## 10. Historique (plusieurs mois et années)
+
+- **Graphique mois par mois** : revenus comparés aux dépenses sur 12 mois ; en touchant un mois, on voit son détail.
+- **Bilan par année** : total par catégorie, comparé à l'année précédente.
+- **Évolution d'une catégorie** mois par mois (ex. restaurants depuis janvier).
+- **Recherche dans tout l'historique** (commerçant, mot-clé, montant).
+
+## 11. Analyse — « Pourquoi je suis à découvert »
+
+- Une page avec **les chiffres et graphiques** : solde jour après jour, catégories en hausse, petites dépenses, prévu comparé au réel.
+- Une section séparée, **qu'on peut masquer**, avec **les raisons et des actions concrètes**.
+
+## 12. Objectifs d'épargne
+
+- Chaque objectif a **sa propre page** : montant visé, date visée, déjà mis de côté, montant à mettre par mois, rythme actuel, historique des versements.
+- **Selon l'objectif**, il peut être :
+  - **rattaché à un livret** (il représente une part du solde de ce livret) ;
+  - **indépendant** (suivi à part).
+
+## 13. Hébergement
+
+- Le site est hébergé sur **Cloudflare Pages**.
+- Les données sont dans **Cloudflare D1** (base de données) ; la connexion passe par des **Cloudflare Workers / Pages Functions**.
+- À l'usage de deux personnes, Cloudflare reste dans son offre gratuite.
+
+## 14. Écrans prévus (téléphone)
+
+1. Connexion et code PIN
+2. Accueil — « Il me reste », soldes, bandeau de notifications
+3. Ajouter une opération (bouton +)
+4. Mouvements du compte (par compte, avec le solde après chaque journée)
+5. Calendrier des obligatoires, et ajout d'une échéance
+6. Budget prévisionnel (prévu comparé au réel)
+7. Historique (mois, année, catégorie, recherche)
+8. Analyse — pourquoi je suis à découvert
+9. Objectifs, et page d'un objectif
+10. Crédits, et fiche d'un crédit
+11. Réglages (comptes, revenus et jour de paie, catégories, modes de paiement, code PIN)
+
+Navigation en bas de l'écran : **Accueil · Calendrier · [ + ] · Budget · Plus** (dans « Plus » : Historique, Analyse, Objectifs, Crédits, Comptes, Réglages).
