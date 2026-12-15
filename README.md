@@ -3,7 +3,7 @@
 Site de suivi de budget, pensé pour le téléphone : « Il me reste », calendrier des prélèvements, budget prévisionnel, objectifs d'épargne avec photo, analyse du découvert, bilan Kakeibo.
 
 - `public/` : le site (HTML, CSS, JavaScript, sans étape de construction)
-- `functions/api/` : le serveur (Cloudflare Pages Functions)
+- `functions/api/` et `src/worker.js` : le serveur (Cloudflare Workers)
 - `schema.sql` : les tables de la base de données (Cloudflare D1)
 - `docs/cahier-des-charges.md` : ce qui a été validé
 
@@ -15,10 +15,10 @@ Site de suivi de budget, pensé pour le téléphone : « Il me reste », calendr
 3. **Code d'invitation** : *Workers & Pages* › projet › *Settings* › *Variables and Secrets* › *Add* :
    nom `INVITE_CODE`, type *Secret*, valeur de votre choix (il sera demandé pour créer les 2 comptes).
    Facultatif : `MAX_USERS` (2 par défaut).
-4. Relancez un déploiement (*Deployments* › *Retry deployment*), ou envoyez une modification sur GitHub.
-5. L'adresse du site est affichée en haut de la page du projet : `https://<nom-du-projet>.pages.dev`.
+4. Relancez la construction (*Deployments* › *Retry build*), ou envoyez une modification sur GitHub.
+5. L’adresse du site est affichée dans la page du Worker : `https://mon-budget.<votre-compte>.workers.dev`.
 
-Réglages de construction du projet Pages : *Framework preset* `None`, *Build command* vide, *Build output directory* `public`.
+Le projet Cloudflare est un **Worker** relié à GitHub : commande de déploiement `npx wrangler deploy`. Le nom du Worker doit être celui indiqué dans `wrangler.toml` (`mon-budget`).
 
 ## Tester sur un ordinateur
 
@@ -29,7 +29,7 @@ echo "INVITE_CODE=test" > .dev.vars
 npm run dev
 ```
 
-Puis ouvrez http://localhost:8788.
+Puis ouvrez l’adresse affichée (http://localhost:8787).
 
 ## Sécurité
 

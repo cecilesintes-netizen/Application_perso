@@ -1,10 +1,15 @@
-# Configuration Cloudflare Pages + D1 pour Mon Budget
+# Configuration Cloudflare Workers + D1 pour Mon Budget
+# « name » doit être exactement le nom du Worker dans Cloudflare.
 name = "mon-budget"
-pages_build_output_dir = "public"
+main = "src/worker.js"
 compatibility_date = "2025-06-01"
+
+# Les fichiers du site (HTML, CSS, JavaScript)
+[assets]
+directory = "public"
+binding = "ASSETS"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "mon-budget"
-# Remplacez par l'identifiant affiché par : npx wrangler d1 create mon-budget
 database_id = "30d67065-b196-4b2b-a05d-1b004feff8b7"
