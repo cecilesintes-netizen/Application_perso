@@ -103,6 +103,9 @@ et il doit rester simple.
 
 - **Une page qui montre tous les objectifs de façon visuelle** : pour chacun une carte avec sa couleur et son icône, le montant économisé comparé au montant visé, une barre de progression, une mini-courbe et un statut (dans les temps, en retard, sans date). En haut, le **total économisé** et sa courbe d'évolution.
 - Chaque objectif a **sa propre page** : montant économisé, montant visé, date visée, **courbe de progression** (économisé réel, plan pour atteindre l'objectif à temps, projection au rythme actuel), montant à mettre par mois, rythme actuel, historique des versements.
+- **Chaque objectif a une photo** (ex. la plage des vacances, la voiture visée), prise avec le téléphone ou choisie dans la galerie, et que l'on peut changer à tout moment. La photo apparaît sur la carte de l'objectif et en haut de sa page.
+- Sa page montre aussi les **étapes franchies** (25 %, 50 %, 75 %, 100 %).
+- **Créer un objectif** : photo, nom, montant visé, date visée (facultative), livret ou suivi à part, couleur, montant déjà mis de côté. L'application calcule tout de suite combien mettre de côté par mois.
 - **Selon l'objectif**, il peut être :
   - **rattaché à un livret** (il représente une part du solde de ce livret) ;
   - **indépendant** (suivi à part).
@@ -127,7 +130,7 @@ et il doit rester simple.
 7. Historique (mois, année, catégorie, recherche)
 8. Analyse — pourquoi je suis à découvert
 8 bis. Bilan du mois (Kakeibo)
-9. Objectifs (page visuelle), et page d'un objectif avec sa courbe
+9. Objectifs (page visuelle avec photos), page d'un objectif (photo, courbe, étapes) et création d'un objectif
 10. Crédits, et fiche d'un crédit
 11. Réglages (comptes, revenus et jour de paie, catégories, modes de paiement, code PIN)
 
