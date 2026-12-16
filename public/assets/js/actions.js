@@ -1,5 +1,6 @@
 // Actions partagées entre plusieurs écrans (confirmer une échéance, etc.).
 import { S } from './store.js';
+import { isSalarySc, diffDays } from './calc.js';
 import { toast, askAmount } from './ui.js';
 import { refresh } from './router.js';
 import { money, esc } from './utils.js';
@@ -24,7 +25,8 @@ export async function confirmOccurrence(o, amount = o.amount) {
       categoryId: sc.categoryId || null,
       mode: sc.mode || 'prelevement',
       accountId: sc.accountId || S.courant()?.id,
-      date: o.date > todayISO() ? todayISO() : o.date,
+      // le salaire compte le jour où il est vraiment arrivé (il démarre le mois de budget)
+      date: o.date > todayISO() || (isSalarySc(sc) && diffDays(o.date, todayISO()) <= 10) ? todayISO() : o.date,
       scheduleId: sc.id,
       occurrence: o.date,
       createdAt: Date.now(),

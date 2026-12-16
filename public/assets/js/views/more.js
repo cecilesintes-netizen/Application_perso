@@ -1,6 +1,6 @@
 // Menu « Plus » et réglages (comptes, revenus et jour de paie, catégories, modes de paiement, sécurité).
 import { S, FAMILIES, DEFAULT_MODES, SPEND_FAMILIES } from '../store.js';
-import { stats, currentKey, isCredit, accountBalance, goalInfo, asExpenseAcc } from '../calc.js';
+import { stats, currentKey, period, isCredit, accountBalance, goalInfo, asExpenseAcc } from '../calc.js';
 import { money, esc, todayISO, parseAmount, round2, download, fmtDate } from '../utils.js';
 import { topbar, seg, bindChoices, choice, options, categoryOptions, toast, confirmBox, accName } from '../ui.js';
 import { apiPost } from '../api.js';
@@ -30,7 +30,7 @@ export function plus(root) {
     <h2 style="font-size:15px;margin:8px 4px 0">Réglages</h2>
     <div class="card tight menu">
       ${row('#/reglages/comptes', 'Comptes', 'Compte courant, épargne, virements permanents')}
-      ${row('#/reglages/revenus', 'Revenus et jour de paie', `Mois du ${s.payDay || 1} au ${(s.payDay || 1) === 1 ? 'dernier jour' : (s.payDay || 1) - 1}${incomes.length ? ' · ' + incomes.map((i) => esc(i.label)).join(', ') : ''}`)}
+      ${row('#/reglages/revenus', 'Revenus et jour de paie', `Mois d'un salaire au suivant · paie prévue le ${s.payDay || 1}${incomes.length ? ' · ' + incomes.map((i) => esc(i.label)).join(', ') : ''}`)}
       ${row('#/reglages/categories', 'Catégories', `${S.categories().length} catégories · modifier, ajouter`)}
       ${row('#/reglages/modes', 'Modes de paiement', S.modes().map((m) => esc(m.label)).join(', '))}
       ${row('#/reglages/securite', 'Code PIN et mot de passe')}
@@ -151,7 +151,8 @@ function revenus(root) {
   const incomes = S.list('schedule').filter((x) => x.kind === 'income');
   root.innerHTML = `<div class="screen">${topbar('Revenus et jour de paie', { back: '#/plus' })}
     <div class="card"><label class="field">Jour où arrive le salaire principal<input id="payDay" type="number" min="1" max="31" inputmode="numeric" value="${s.payDay || 1}"></label>
-      <p class="sub" style="margin-top:6px">Le mois de budget commence ce jour-là (ex. du 28 au 27). Mettez 1 pour suivre les mois du calendrier.</p>
+      <p class="sub" style="margin-top:6px">Votre mois de budget commence <b>le jour où vous recevez la recette « Salaire »</b> (catégorie Salaire) et se termine la veille du salaire suivant. Ce jour de paie sert à prévoir la date du prochain salaire (et le début du mois avant votre premier salaire saisi).</p>
+      ${(() => { const p = period(currentKey()); return `<p class="sub">Mois en cours : <b>du ${fmtDate(p.start)} au ${fmtDate(p.end)}</b>${p.salary ? ' (jusqu\'à l\'arrivée du prochain salaire)' : ''}.</p>`; })()}
       <button class="btn block" style="margin-top:10px" data-act="save">Enregistrer le jour de paie</button></div>
     <div class="card tight menu">${incomes.map((i) => row('#/echeance/' + i.id, esc(i.label), `${money(i.amount)} · le ${i.day}${i.freq === 'yearly' ? ' (annuel)' : ' de chaque mois'}`)).join('') || '<div class="empty">Aucun revenu régulier.</div>'}</div>
     <a class="btn block secondary" href="#/echeance/new?kind=income">+ Ajouter un revenu régulier</a>

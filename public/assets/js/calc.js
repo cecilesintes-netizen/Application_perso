@@ -12,27 +12,109 @@ export function addDays(iso, n) {
 export const diffDays = (a, b) => Math.round((dt(b) - dt(a)) / 86400000);
 export const dateIn = (month, day) => `${month}-${String(Math.min(Math.max(1, day), daysInMonth(month))).padStart(2, '0')}`;
 
-/* ---------------- Mois de budget (commence le jour de paie) ---------------- */
+/* ---------------- Mois de budget ----------------
+   Le mois commence le jour où arrive la recette « Salaire » (catégorie Salaire)
+   et se termine la veille du salaire suivant. Tant que le prochain salaire n'est pas
+   arrivé, le mois continue (date prévue d'après le calendrier). Avant le tout premier
+   salaire saisi, on se base sur le jour de paie des réglages. */
 export const payDay = () => Math.min(31, Math.max(1, Number(S.settings().payDay) || 1));
 
-function periodStartFor(iso) {
+const isSalaryCat = (id) => id === 'salaire' || normalize((S.get('category', id) || {}).name || '') === 'salaire';
+/** Recette de salaire : libellé contenant « salaire » et catégorie Salaire. */
+export const isSalaryTx = (t) => t.type === 'income' && normalize(t.label || '').includes('salaire') && isSalaryCat(t.categoryId);
+export const isSalarySc = (sc) => sc.kind === 'income' && normalize(sc.label || '').includes('salaire') && isSalaryCat(sc.categoryId);
+
+function payDayStart(iso) {
   const P = payDay();
   const m = monthOf(iso);
   const s = dateIn(m, P);
   return iso >= s ? s : dateIn(addMonths(m, -1), P);
 }
-/** Clé du mois de budget (YYYY-MM) : le mois où tombe la plus grande partie de la période. */
-export function keyOf(iso) {
-  const P = payDay();
-  const s = periodStartFor(iso);
-  return P > 15 ? addMonths(monthOf(s), 1) : monthOf(s);
-}
-export function period(key) {
+const natKey = (start) => (Number(start.slice(8)) > 15 ? addMonths(monthOf(start), 1) : monthOf(start));
+function payDayPeriod(key) {
   const P = payDay();
   const sm = P > 15 ? addMonths(key, -1) : key;
   const start = dateIn(sm, P);
-  const end = addDays(dateIn(addMonths(sm, 1), P), -1);
-  return { key, start, end, days: diffDays(start, end) + 1 };
+  return { key, start, end: addDays(dateIn(addMonths(sm, 1), P), -1) };
+}
+/** Date prévue du prochain salaire après celui du jour « after ». */
+function expectedSalary(after) {
+  let best = null;
+  for (const sc of S.list('schedule')) {
+    if (!isSalarySc(sc)) continue;
+    for (const d of occurrences(sc, addDays(after, 20), addDays(after, 62))) if (!best || d < best) best = d;
+  }
+  return best || dateIn(addMonths(monthOf(after), 1), Number(after.slice(8)));
+}
+/** Les mois de budget réels, d'un salaire au suivant. */
+function salaryPeriods() {
+  return cached('periods', () => {
+    const dates = [...new Set(S.list('tx').filter(isSalaryTx).map((t) => t.date))].sort();
+    const starts = [];
+    for (const d of dates) if (!starts.length || diffDays(starts[starts.length - 1], d) >= 10) starts.push(d);
+    if (!starts.length) return null;
+    const today = todayISO();
+    const out = [];
+    starts.forEach((start, i) => {
+      let end;
+      if (i < starts.length - 1) end = addDays(starts[i + 1], -1);
+      else {
+        end = addDays(expectedSalary(start), -1);
+        if (end < today) end = today; // le salaire n'est pas encore arrivé : le mois continue
+      }
+      let key = natKey(start);
+      const prev = out[out.length - 1];
+      if (prev && key <= prev.key) key = addMonths(prev.key, 1);
+      out.push({ key, start, end, salary: true });
+    });
+    return out;
+  });
+}
+const withDays = (p) => ({ ...p, days: Math.max(0, diffDays(p.start, p.end) + 1) });
+export function period(key) {
+  const T = salaryPeriods();
+  if (!T) return withDays(payDayPeriod(key));
+  const first = T[0];
+  const last = T[T.length - 1];
+  if (key < first.key) {
+    const p = payDayPeriod(key);
+    if (key === addMonths(first.key, -1) || p.end >= first.start) p.end = addDays(first.start, -1);
+    if (p.start > p.end) p.start = p.end;
+    return withDays(p);
+  }
+  const found = T.find((x) => x.key === key);
+  if (found) return withDays(found);
+  if (key > last.key) {
+    const s1 = addDays(last.end, 1);
+    const startN = (n) => (n === 1 ? s1 : dateIn(addMonths(monthOf(s1), n - 1), Number(s1.slice(8))));
+    const n = monthsBetween(last.key, key);
+    return withDays({ key, start: startN(n), end: addDays(startN(n + 1), -1) });
+  }
+  // mois sauté (pas de salaire ce mois-là) : période vide
+  const next = T.find((x) => x.key > key);
+  return withDays({ key, start: next.start, end: addDays(next.start, -1) });
+}
+/** Clé du mois de budget (YYYY-MM) qui contient ce jour. */
+export function keyOf(iso) {
+  const T = salaryPeriods();
+  if (!T) {
+    const s = payDayStart(iso);
+    return payDay() > 15 ? addMonths(monthOf(s), 1) : monthOf(s);
+  }
+  if (iso < T[0].start) {
+    const s = payDayStart(iso);
+    const k = payDay() > 15 ? addMonths(monthOf(s), 1) : monthOf(s);
+    const max = addMonths(T[0].key, -1);
+    return k > max ? max : k;
+  }
+  for (const x of T) if (iso >= x.start && iso <= x.end) return x.key;
+  let k = T[T.length - 1].key;
+  for (let i = 0; i < 1200; i++) {
+    k = addMonths(k, 1);
+    const p = period(k);
+    if (iso >= p.start && iso <= p.end) return k;
+  }
+  return k;
 }
 export const currentKey = () => keyOf(todayISO());
 export const currentPeriod = () => period(currentKey());
@@ -249,7 +331,7 @@ export function goalMonthAmount(g, key) {
 
 /* ---------------- Statistiques d'un mois de budget ---------------- */
 export function stats(key = currentKey()) {
-  return cached('st' + key + payDay(), () => computeStats(key));
+  return cached('st' + key, () => computeStats(key));
 }
 function computeStats(key) {
   const p = period(key);
@@ -260,7 +342,8 @@ function computeStats(key) {
 
   const incomeActual = sum(txs.filter((t) => t.type === 'income' || isBackTransfer(t)), (t) => t.amount);
   const spent = sum(txs.filter(isSpending), (t) => t.amount);
-  const occ = occList(p.start, p.end);
+  // Dans un mois commencé par un salaire reçu, un salaire pas encore reçu appartient au mois suivant.
+  const occ = occList(p.start, p.end).filter((o) => !(p.salary && o.pending && isSalarySc(o.sc)));
   const pending = occ.filter((o) => o.pending);
   const incomeToCome = sum(pending.filter((o) => o.sc.kind === 'income'), (o) => o.amount);
   const mandatoryToCome = sum(pending.filter((o) => isExpenseSc(o.sc)), (o) => o.amount);
