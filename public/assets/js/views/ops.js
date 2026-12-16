@@ -98,8 +98,8 @@ export function ajout(root, params, query) {
       q('#label').addEventListener('input', () => {
         st.label = q('#label').value;
         if (st.catTouched) return;
-        const g = guessCategory(st.label, st.type);
-        if (g && g !== st.categoryId) {
+        const g = guessCategory(st.label, st.type) || null;
+        if (g !== (st.categoryId || null)) {
           st.categoryId = g;
           read();
           render();

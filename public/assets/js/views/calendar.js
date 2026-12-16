@@ -49,18 +49,25 @@ export function calendrier(root, params, query) {
   const occ = occList(first, last).filter((o) => (vue === 'all' ? true : vue === 'in' ? isIn(o) : !isIn(o)));
   // Recettes saisies à la main (hors revenus réguliers du calendrier)
   const extras = vue === 'out' ? [] : S.list('tx').filter((t) => t.type === 'income' && !t.scheduleId && t.date >= first && t.date <= last).sort((a, b) => (a.date < b.date ? -1 : 1));
+  // Dépenses réellement faites (saisies avec + ou prélèvements confirmés)
+  const spent = vue === 'in' ? [] : S.list('tx').filter((t) => t.type === 'expense' && t.date >= first && t.date <= last).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0)));
+  const spentByDay = {};
+  for (const t of spent) spentByDay[t.date] = (spentByDay[t.date] || 0) + t.amount;
   const byDay = {};
   for (const o of occ) (byDay[o.date] ||= []).push({ o });
   for (const t of extras) (byDay[t.date] ||= []).push({ t });
+  // les prélèvements confirmés sont déjà affichés avec leur échéance
+  for (const t of spent) if (!t.scheduleId) (byDay[t.date] ||= []).push({ e: t });
   const link = (o) => '#/calendrier?' + new URLSearchParams({ m: month, vue, ...(sel ? { d: sel } : {}), ...o }).toString();
   const startDow = (new Date(first + 'T12:00:00').getDay() + 6) % 7;
   const cells = [];
   for (let i = 0; i < startDow; i++) cells.push('<span></span>');
   for (let d = 1; d <= daysInMonth(month); d++) {
     const iso = dateIn(month, d);
-    const dots = (byDay[iso] || []).slice(0, 3).map(({ o, t }) => (t ? `<i style="background:${EXTRA_COLOR}"></i>` : `<i style="background:${o.skipped ? '#C9CDD4' : SC_TYPES[scType(o.sc)].color};${o.tx ? 'opacity:.45' : ''}"></i>`)).join('');
+    const dots = (byDay[iso] || []).filter((x) => !x.e).slice(0, 3).map(({ o, t }) => (t ? `<i style="background:${EXTRA_COLOR}"></i>` : `<i style="background:${o.skipped ? '#C9CDD4' : SC_TYPES[scType(o.sc)].color};${o.tx ? 'opacity:.45' : ''}"></i>`)).join('');
     const n = (byDay[iso] || []).length;
-    cells.push(`<a href="${link({ d: iso })}" class="${iso === today ? 'today' : ''}" aria-pressed="${iso === sel}" aria-label="${fmtDayLong(iso)}${n ? ', ' + n + ' élément(s)' : ''}">${d}<span class="dots">${dots}</span></a>`);
+    const dayTotal = spentByDay[iso];
+    cells.push(`<a href="${link({ d: iso })}" class="${iso === today ? 'today' : ''}" aria-pressed="${iso === sel}" aria-label="${fmtDayLong(iso)}${dayTotal ? ', dépensé ' + money(dayTotal) : ''}${n ? ', ' + n + ' élément(s)' : ''}">${d}<span class="dots">${dots}</span><span class="spent">${dayTotal ? '−' + Math.round(dayTotal) : ''}</span></a>`);
   }
 
   const actionable = [];
@@ -72,8 +79,21 @@ export function calendrier(root, params, query) {
   };
   const extraLine = (t) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)} <span class="tag" style="background:var(--green-soft);color:var(--green)">reçu ✓</span></div><div class="meta">${fmtDate(t.date)} · recette ponctuelle · ${esc(catName(t.categoryId))}</div></div><b class="pos">${signed(t.amount)}</b></a>`;
 
+  const expenseLine = (t, withDate = false) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)}</div><div class="meta">${withDate ? fmtDate(t.date) + ' · ' : ''}${esc(catName(t.categoryId))} · ${esc(S.modeLabel(t.mode))}${t.scheduleId ? ' · du calendrier' : ''}${t.note ? ' · ' + esc(t.note) : ''}</div></div><b>${signed(-t.amount)}</b></a>`;
   const dayItems = byDay[sel] || [];
-  const dayHtml = dayItems.map(({ o, t }) => (t ? extraLine(t) : line(o, true))).join('');
+  const dayTotal = spentByDay[sel] || 0;
+  const dayHtml = dayItems.map(({ o, t, e }) => (e ? expenseLine(e) : t ? extraLine(t) : line(o, true))).join('');
+
+  // Dépenses du mois, jour par jour
+  const days = [];
+  for (const t of spent) {
+    let d = days[days.length - 1];
+    if (!d || d.date !== t.date) days.push((d = { date: t.date, list: [] }));
+    d.list.push(t);
+  }
+  const spentCard = vue === 'in' ? '' : `<div class="card tight"><div class="row" style="padding-top:12px"><h2>Dépenses jour par jour</h2><b>${signed(-sum(spent, (t) => t.amount), true)}</b></div>
+      ${days.length ? days.map((d) => `<a class="day-head" href="${link({ d: d.date })}" style="padding:12px 0 0"><b>${d.date === today ? 'Aujourd\'hui · ' + fmtDate(d.date) : fmtDayLong(d.date)}</b><span>Dépensé : <b class="neg">${money(sum(d.list, (t) => t.amount))}</b></span></a>${d.list.map((t) => expenseLine(t)).join('')}`).join('') : '<div class="empty" style="padding:14px">Aucune dépense ce mois-ci.</div>'}
+      <div style="padding:10px 0"><a class="link-btn" href="#/ajout">+ Ajouter une dépense</a></div></div>`;
 
   // Recettes du mois
   const inOcc = occ.filter(isIn);
@@ -95,6 +115,7 @@ export function calendrier(root, params, query) {
 
   const legend = Object.entries(SC_TYPES).filter(([k]) => (vue === 'all' ? true : vue === 'in' ? k === 'revenu' : k !== 'revenu')).map(([, t]) => `<span><i style="background:${t.color}"></i>${t.label}</span>`);
   if (vue !== 'out') legend.push(`<span><i style="background:${EXTRA_COLOR}"></i>Recette ponctuelle</span>`);
+  if (vue !== 'in') legend.push('<span><b class="neg" style="font-size:11px">−45</b>&nbsp;Dépensé ce jour-là (€)</span>');
 
   root.innerHTML = `<div class="screen">
     <div class="head"><h1>Calendrier</h1><a class="pill-btn" href="#/echeance/new${vue === 'in' ? '?kind=income' : ''}">+ ${vue === 'in' ? 'Revenu' : 'Échéance'}</a></div>
@@ -104,9 +125,9 @@ export function calendrier(root, params, query) {
       <div class="cal" style="margin-top:10px">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span class="dow">${d}</span>`).join('')}${cells.join('')}</div>
       <div class="legend" style="margin-top:10px">${legend.join('')}</div>
     </div>
-    <div class="card tight"><div style="padding-top:12px"><h2>${fmtDayLong(sel)}</h2></div>
-      ${dayHtml || '<div class="empty" style="padding:14px">Rien de prévu ce jour-là.</div>'}</div>
-    ${vue === 'in' ? recettesCard + depensesCard : depensesCard + recettesCard}
+    <div class="card tight"><div class="row" style="padding-top:12px"><h2>${fmtDayLong(sel)}</h2>${dayTotal ? `<span class="sub">Dépensé : <b class="neg">${money(dayTotal)}</b></span>` : ''}</div>
+      ${dayHtml || '<div class="empty" style="padding:14px">Rien ce jour-là.</div>'}</div>
+    ${vue === 'in' ? recettesCard + depensesCard : spentCard + depensesCard + recettesCard}
     <a class="card row" href="#/credits" style="color:inherit"><b>Mes crédits</b><span class="muted">›</span></a>
   </div>`;
   bindOccButtons(root, actionable);

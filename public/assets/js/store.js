@@ -35,7 +35,7 @@ const DEFAULT_CATEGORIES = [
   ['sante', 'Santé', 'survie', 'pharmacie,medecin,docteur,dentiste,mutuelle,opticien,kine,hopital'],
   ['credits', 'Crédits', 'survie', 'credit,pret,echeance,cofidis,cetelem,sofinco'],
   ['frais', 'Frais bancaires', 'survie', 'frais,agios,commission,cotisation carte,tenue de compte'],
-  ['restos', 'Restaurants & livraisons', 'optionnel', 'restaurant,resto,mcdo,mcdonald,uber eats,deliveroo,burger,kfc,pizza,sushi,cafe,brasserie,starbucks,kebab'],
+  ['restos', 'Restaurants & livraisons', 'optionnel', 'restaurant,resto,boulangerie,patisserie,mcdo,mcdonald,uber eats,deliveroo,burger,kfc,pizza,sushi,cafe,brasserie,starbucks,kebab'],
   ['shopping', 'Shopping', 'optionnel', 'amazon,zara,h&m,fnac,decathlon,ikea,vinted,shein,kiabi,primark,action,darty,boulanger'],
   ['abonnements', 'Abonnements', 'optionnel', 'netflix,spotify,disney,prime,deezer,canal,apple,youtube,abonnement,salle de sport,basic fit'],
   ['beaute', 'Beauté & bien-être', 'optionnel', 'coiffeur,sephora,esthetique,institut,manucure,parfum'],
