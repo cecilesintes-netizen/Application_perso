@@ -39,6 +39,11 @@ export function home(root) {
   const s = S.settings();
   const notes = notifications();
   const occs = notes.map((n) => n.o);
+  // Messages rouges (alertes) en haut, messages jaunes (à confirmer, budget, retraits) tout en bas ; pas de messages bleus
+  const DANGER = ['negative', 'projected', 'dupsalary', 'debt'];
+  const WARN = ['confirm', 'budget', 'withdrawal'];
+  const top = notes.map((n, i) => (DANGER.includes(n.type) ? noteHtml(n, i) : '')).filter(Boolean);
+  const bottom = notes.map((n, i) => (WARN.includes(n.type) ? noteHtml(n, i) : '')).filter(Boolean);
   const courant = S.courant();
   const w = st.week;
   const target = st.target;
@@ -47,9 +52,7 @@ export function home(root) {
   root.innerHTML = `<div class="screen">
     <div class="head"><div><div class="kicker">${fmtDayLong(todayISO())}</div><h1>${s.name ? 'Bonjour ' + esc(s.name) : 'Mon budget'}</h1></div>
       <a class="pill-btn" href="#/mouvements">Mouvements</a></div>
-    ${courant && courant.openingDate > st.p.start && courant.openingDate <= st.p.end ? `<div class="note info"><b>Premier mois :</b> les dépenses faites entre le ${fmtDate(st.p.start)} et le ${fmtDate(courant.openingDate)} ne sont pas encore connues. Ajoutez-les avec le bouton + pour que « Il me reste » soit juste (elles ne changeront pas le solde du compte).</div>` : ''}
-    ${notes.length ? `<div class="notes">${notes.slice(0, 6).map(noteHtml).join('')}</div>` : ''}
-    ${(() => { const c = toConfirm(st.p); const n = c.late.length + c.upcoming.length; return n ? `<a class="note info" href="#/calendrier" style="display:block"><b>À confirmer ce mois-ci :</b> ${n} élément${n > 1 ? 's' : ''}${c.upcoming.length ? ` dont ${c.upcoming.length} à venir` : ''}. Voir la liste dans le calendrier ›</a>` : ''; })()}
+    ${top.length ? `<div class="notes">${top.join('')}</div>` : ''}
     <section class="hero" aria-label="Il me reste">
       <div class="hero-top">
         <div><div class="k">Il me reste à dépenser jusqu'au ${fmtDate(st.p.end)}</div>
@@ -87,6 +90,7 @@ export function home(root) {
     </div>
     ${st.creditMonthly > 0 ? `<a class="card" href="#/credits" style="color:inherit"><div class="row"><span>Crédits : <b>${debtPct} %</b> de vos revenus</span><span class="tag" style="${debtPct > 35 ? 'background:var(--red-soft);color:var(--red)' : 'background:var(--green-soft);color:var(--green)'}">${debtPct > 35 ? 'Alerte' : '✓ OK'}</span></div><div class="sub" style="margin-top:4px">${money(st.creditMonthly, true)} par mois · alerte au-delà de 35 %</div></a>` : ''}
     <a class="card row" href="#/analyse" style="color:inherit"><span><b>Pourquoi je finis à découvert ?</b><span class="sub" style="display:block">Analyse du mois et conseils</span></span><span class="muted">›</span></a>
+    ${bottom.length ? `<div class="notes">${bottom.join('')}</div>` : ''}
   </div>`;
   bindOccButtons(root, occs);
 }

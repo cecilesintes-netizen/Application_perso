@@ -452,14 +452,26 @@ function computeStats(key) {
     byFamily[SPEND_FAMILIES.includes(f) ? f : 'extra'] += v;
   }
 
-  // Budget par semaine : (revenus − obligatoires − épargne prévue) réparti sur les semaines du mois
+  // Semaines du lundi au dimanche (la première et la dernière sont coupées par le mois de budget).
+  // Semaines passées : part du budget du mois. Semaine en cours et à venir : ce qu'il reste vraiment
+  // (« Il me reste » ÷ jours restants), pour que le reste de la semaine suive les dépenses déjà faites.
   const weekBase = Math.max(0, income - mandatoryPlanned - Math.max(target, transfersPlanned));
+  const matchedIds = matchedTxIds();
   const weeks = [];
-  for (let s = p.start, i = 0; s <= p.end; s = addDays(s, 7), i++) {
-    const e = addDays(s, 6) > p.end ? p.end : addDays(s, 6);
+  for (let s = p.start, i = 0; s <= p.end; i++) {
+    const dow = (dt(s).getDay() + 6) % 7; // 0 = lundi
+    const e = addDays(s, 6 - dow) > p.end ? p.end : addDays(s, 6 - dow);
     const days = diffDays(s, e) + 1;
-    const wSpent = sum(txs.filter((t) => isSpending(t) && !t.scheduleId && t.date >= s && t.date <= e), (t) => t.amount);
-    weeks.push({ i, start: s, end: e, days, budget: round2((weekBase * days) / p.days), spent: round2(wSpent), current: today >= s && today <= e });
+    // les prélèvements (confirmés ou rattachés à une échéance) sont déjà dans les obligatoires
+    const wSpent = round2(sum(txs.filter((t) => isSpending(t) && !t.scheduleId && !matchedIds.has(t.id) && t.date >= s && t.date <= e), (t) => t.amount));
+    let budget;
+    if (e < today || !isCurrent) budget = round2((weekBase * days) / p.days);
+    else if (s <= today) {
+      const dl = diffDays(today, e) + 1;
+      budget = round2(wSpent + (reste >= 0 ? (reste * dl) / daysLeft : reste));
+    } else budget = round2((Math.max(0, reste) * days) / daysLeft);
+    weeks.push({ i, start: s, end: e, days, budget, spent: wSpent, current: today >= s && today <= e });
+    s = addDays(e, 1);
   }
   const week = weeks.find((w) => w.current) || null;
 
