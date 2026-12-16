@@ -102,6 +102,25 @@ export function occList(from, to) {
   });
 }
 export const isCredit = (sc) => sc.type === 'credit';
+export const isTransferSc = (sc) => sc.kind === 'transfer';
+export const isExpenseSc = (sc) => sc.kind !== 'income' && sc.kind !== 'transfer';
+/** Effet d'une échéance sur un compte (+ entrée, − sortie). */
+export function occEffect(o, accId) {
+  const sc = o.sc;
+  const acc = sc.accountId || S.courant()?.id;
+  if (sc.kind === 'transfer') return (sc.accountId === accId ? -o.amount : 0) + (sc.toAccountId === accId ? o.amount : 0);
+  if (acc !== accId) return 0;
+  return sc.kind === 'income' ? o.amount : -o.amount;
+}
+/** Épargne d'un virement permanent : + vers l'épargne, − quand on reprend sur le compte courant. */
+function occSaving(o) {
+  if (o.sc.kind !== 'transfer') return 0;
+  const from = (S.get('account', o.sc.accountId) || {}).type;
+  const to = (S.get('account', o.sc.toAccountId) || {}).type;
+  if (from === 'courant' && to !== 'courant') return o.amount;
+  if (from !== 'courant' && to === 'courant') return -o.amount;
+  return 0;
+}
 
 /* ---------------- Soldes des comptes ---------------- */
 export function txEffect(t, accId) {
@@ -213,9 +232,12 @@ function computeStats(key) {
   const occ = occList(p.start, p.end);
   const pending = occ.filter((o) => o.pending);
   const incomeToCome = sum(pending.filter((o) => o.sc.kind === 'income'), (o) => o.amount);
-  const mandatoryToCome = sum(pending.filter((o) => o.sc.kind !== 'income'), (o) => o.amount);
-  const mandatoryPlanned = sum(occ.filter((o) => !o.skipped && o.sc.kind !== 'income'), (o) => o.amount);
-  const mandatoryDone = sum(occ.filter((o) => o.tx && o.sc.kind !== 'income'), (o) => o.amount);
+  const mandatoryToCome = sum(pending.filter((o) => isExpenseSc(o.sc)), (o) => o.amount);
+  const mandatoryPlanned = sum(occ.filter((o) => !o.skipped && isExpenseSc(o.sc)), (o) => o.amount);
+  const mandatoryDone = sum(occ.filter((o) => o.tx && isExpenseSc(o.sc)), (o) => o.amount);
+  // Virements permanents vers l'épargne (assurance vie, livret…)
+  const transfersPlanned = round2(sum(occ.filter((o) => !o.skipped), occSaving));
+  const transfersToCome = round2(sum(pending, occSaving));
 
   let deposited = 0;
   let withdrawn = 0;
@@ -237,7 +259,8 @@ function computeStats(key) {
   const target = Number(plan?.target) || 0;
   const income = incomeActual + incomeToCome;
   const savingsLeft = Math.max(0, target - deposited);
-  const reste = round2(income - spent - mandatoryToCome - netSaved - savingsLeft);
+  const savingsPlannedLeft = Math.max(savingsLeft, transfersToCome);
+  const reste = round2(income - spent - mandatoryToCome - netSaved - savingsPlannedLeft);
 
   const isCurrent = inPeriod(today, p);
   const daysLeft = isCurrent ? diffDays(today, p.end) + 1 : today < p.start ? p.days : 0;
@@ -253,7 +276,7 @@ function computeStats(key) {
   }
 
   // Budget par semaine : (revenus − obligatoires − épargne prévue) réparti sur les semaines du mois
-  const weekBase = Math.max(0, income - mandatoryPlanned - target);
+  const weekBase = Math.max(0, income - mandatoryPlanned - Math.max(target, transfersPlanned));
   const weeks = [];
   for (let s = p.start, i = 0; s <= p.end; s = addDays(s, 7), i++) {
     const e = addDays(s, 6) > p.end ? p.end : addDays(s, 6);
@@ -271,14 +294,11 @@ function computeStats(key) {
 
   // Solde du compte courant et solde prévu en fin de mois
   const balance = courant ? accountBalance(courant.id) : 0;
-  const pendingCourant = pending.filter((o) => !o.sc.accountId || o.sc.accountId === courant?.id);
-  const projected = round2(
-    balance + sum(pendingCourant.filter((o) => o.sc.kind === 'income'), (o) => o.amount) - sum(pendingCourant.filter((o) => o.sc.kind !== 'income'), (o) => o.amount),
-  );
+  const projected = round2(balance + (courant ? sum(pending, (o) => occEffect(o, courant.id)) : 0));
 
   return {
     p, key, txs, occ, pending, incomeActual, incomeToCome, income, spent, mandatoryToCome, mandatoryPlanned, mandatoryDone,
-    deposited: round2(deposited), withdrawn: round2(withdrawn), netSaved, target, savingsLeft, reste, isCurrent, daysLeft, perDay,
+    deposited: round2(deposited), withdrawn: round2(withdrawn), netSaved, target, savingsLeft, savingsPlannedLeft, transfersPlanned, transfersToCome, reste, isCurrent, daysLeft, perDay,
     byCat, byFamily, weeks, week, weekBase, creditMonthly, debtRatio, balance, projected, plan,
   };
 }
@@ -290,7 +310,7 @@ export function plannedFor(key, cat) {
   if (b && b.amounts && b.amounts[cat.id] != null) return Number(b.amounts[cat.id]) || 0;
   if (Number(cat.budget)) return Number(cat.budget);
   const p = period(key);
-  return sum(occList(p.start, p.end).filter((o) => !o.skipped && o.sc.kind !== 'income' && o.sc.categoryId === cat.id), (o) => o.amount);
+  return sum(occList(p.start, p.end).filter((o) => !o.skipped && isExpenseSc(o.sc) && o.sc.categoryId === cat.id), (o) => o.amount);
 }
 export function budgetRows(key) {
   const st = stats(key);
@@ -317,10 +337,10 @@ export function dailyBalance(key = currentKey()) {
       if (projected === null) {
         projected = accountBalance(courant.id, today);
         // les échéances en retard non confirmées sont comptées aujourd'hui
-        for (const o of st.pending) if (o.date <= today && (!o.sc.accountId || o.sc.accountId === courant.id)) projected += o.sc.kind === 'income' ? o.amount : -o.amount;
+        for (const o of st.pending) if (o.date <= today) projected += occEffect(o, courant.id);
         if (pts.length) pts[pts.length - 1].projectedStart = projected;
       }
-      for (const o of st.pending) if (o.date === d && (!o.sc.accountId || o.sc.accountId === courant.id)) projected += o.sc.kind === 'income' ? o.amount : -o.amount;
+      for (const o of st.pending) if (o.date === d) projected += occEffect(o, courant.id);
       pts.push({ date: d, value: round2(projected), future: true });
     }
   }

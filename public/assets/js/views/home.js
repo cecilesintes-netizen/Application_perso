@@ -11,7 +11,7 @@ function noteHtml(n, i) {
     case 'confirm':
       return `<div class="note warn"><b>À confirmer :</b> ${esc(n.o.sc.label)} ${money(n.o.amount)} (${fmtDate(n.o.date)})${occButtons(n.o, i)}</div>`;
     case 'tomorrow':
-      return `<div class="note info"><b>Demain :</b> ${esc(n.o.sc.label)} ${money(n.o.amount)} (${n.o.sc.kind === 'income' ? 'revenu' : esc(S.modeLabel(n.o.sc.mode || 'prelevement')).toLowerCase()})</div>`;
+      return `<div class="note info"><b>Demain :</b> ${esc(n.o.sc.label)} ${money(n.o.amount)} (${n.o.sc.kind === 'income' ? 'revenu' : n.o.sc.kind === 'transfer' ? 'virement permanent' : esc(S.modeLabel(n.o.sc.mode || 'prelevement')).toLowerCase()})</div>`;
     case 'newmonth':
       return `<a class="note info" href="#/debut" style="display:block"><b>Nouveau mois :</b> choisissez d'abord combien mettre de côté ›</a>`;
     case 'negative':
@@ -53,7 +53,7 @@ export function home(root) {
         <div class="row"><span>Dépenses déjà faites</span><b>${signed(-st.spent, true)}</b></div>
         <div class="row sep"><span>= Revenus − dépenses faites</span><b>${money(st.income - st.spent, true)}</b></div>
         <div class="row"><span>Obligatoires encore à venir</span><b>${signed(-st.mandatoryToCome, true)}</b></div>
-        <div class="row"><span>${target ? 'Épargne prévue ce mois-ci' : 'Épargne du mois'}</span><b>${signed(-(st.netSaved + st.savingsLeft), true)}</b></div>
+        <div class="row"><span>${target ? 'Épargne prévue ce mois-ci' : 'Épargne du mois'}</span><b>${signed(-(st.netSaved + st.savingsPlannedLeft), true)}</b></div>
       </div>
     </section>
     ${w ? `<a class="card" href="#/budget" style="color:inherit">
@@ -92,7 +92,7 @@ export function debut(root, params, query) {
   const otherIncome = st.txs.filter((t) => t.type === 'income' && !t.scheduleId);
   const income = st.income;
   const tenPct = Math.round(income * 0.1);
-  let target = plan.target != null ? Number(plan.target) : tenPct;
+  let target = plan.target != null ? Number(plan.target) : Math.max(tenPct, Math.round(st.transfersPlanned));
   // Répartition proposée : au prorata du montant mensuel nécessaire de chaque objectif
   const need = goals.map((g) => Math.max(1, goalInfo(g).neededMonthly));
   const split = { ...(plan.split || {}) };
@@ -116,6 +116,7 @@ export function debut(root, params, query) {
       <div class="sub">La question Kakeibo</div>
       <h2 style="margin-top:2px">Combien voulez-vous mettre de côté ce mois-ci ?</h2>
       <div class="amount-field" style="margin-top:8px"><input class="amount-input" id="target" inputmode="decimal" value="${target}" aria-label="Épargne du mois en euros"></div>
+      ${st.transfersPlanned > 0 ? `<p class="sub center">Dont <b>${money(st.transfersPlanned, true)}</b> de virements permanents déjà prévus (assurance vie, livret…).</p>` : ''}
       <div class="chips" style="justify-content:center">${[100, 150, 200].map((v) => `<button type="button" class="chip" data-quick="${v}">${v} €</button>`).join('')}<button type="button" class="chip" data-quick="${tenPct}">10 % : ${tenPct} €</button></div>
     </div>
     ${goals.length ? `<div class="card"><h2>Répartir sur mes objectifs</h2><div id="split">${goals

@@ -67,6 +67,7 @@ export function ajout(root, params, query) {
       <button class="btn block big" data-act="save">${isT ? 'Enregistrer le virement' : 'Enregistrer'}</button>
       ${editing ? '<button class="btn block danger" data-act="delete">Supprimer cette opération</button>' : ''}
       ${!isT && !editing ? '<p class="sub center">Une dépense qui revient chaque mois ? Ajoutez-la plutôt au <a href="#/echeance/new">calendrier</a>.</p>' : ''}
+      ${isT && !editing ? '<p class="sub center">Un virement qui revient chaque mois (assurance vie, livret) ? Créez un <a href="#/echeance/new?kind=transfer">virement permanent</a>.</p>' : ''}
       ${editing?.scheduleId ? '<p class="sub center">Cette opération vient d\'une échéance du calendrier.</p>' : ''}
     </div>`;
     bindChoices(root, (name, v) => {
@@ -327,7 +328,12 @@ export function livret(root, params) {
     <div class="card center"><div class="sub">Solde du ${esc(acc.name)}</div><div class="big-num" style="font-size:34px">${money(sp.balance, true)}</div>
       <div class="grid2" style="margin-top:12px">
         <a class="btn green" href="#/ajout?type=transfer&from=${courant?.id || ''}&to=${acc.id}">↓ Mettre de côté</a>
-        <a class="btn secondary" href="#/ajout?type=transfer&from=${acc.id}&to=${courant?.id || ''}">↑ Reprendre</a></div></div>
+        <a class="btn secondary" href="#/ajout?type=transfer&from=${acc.id}&to=${courant?.id || ''}">↑ Reprendre</a></div>
+      ${(() => {
+        const perm = S.list('schedule').filter((s) => s.kind === 'transfer' && (s.toAccountId === acc.id || s.accountId === acc.id));
+        return `<div style="margin-top:12px;text-align:left">${perm.map((s) => `<a class="item" href="#/echeance/${s.id}"><span>🔁 ${esc(s.label)}<span class="meta" style="display:block">le ${s.day}${s.freq === 'yearly' ? ' (annuel)' : ' de chaque mois'}</span></span><b>${s.toAccountId === acc.id ? '+' : '−'}${money(s.amount, true)}</b></a>`).join('')}
+          <a class="link-btn" href="#/echeance/new?kind=transfer&from=${courant?.id || ''}&to=${acc.id}">+ Virement permanent vers ce compte</a></div>`;
+      })()}</div>
     <div class="card"><h2>Répartition du livret</h2>
       ${sp.goals.map((x) => `<a class="item" href="#/objectif/${x.g.id}"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${x.g.color};margin-right:8px"></i>${esc(x.g.name)}</span><b>${money(x.saved, true)}</b></a>`).join('')}
       <div class="item"><span class="muted">Argent libre (sans objectif)</span><b class="${sp.free < 0 ? 'neg' : ''}">${money(sp.free, true)}</b></div>

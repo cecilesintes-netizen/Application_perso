@@ -2,8 +2,8 @@
 import { S } from '../store.js';
 import { occList, occurrences, scheduleEnd, stats, currentKey, isCredit, addDays, dateIn } from '../calc.js';
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, monthOf, monthLabel, capitalize, daysInMonth, sum } from '../utils.js';
-import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar, catName } from '../ui.js';
-import { bindOccButtons, occButtons } from '../actions.js';
+import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar, catName, accName } from '../ui.js';
+import { bindOccButtons, occButtons, doneWord } from '../actions.js';
 import { go, back } from '../router.js';
 
 export const SC_TYPES = {
@@ -11,10 +11,11 @@ export const SC_TYPES = {
   abonnement: { label: 'Abonnement', color: '#E8692A' },
   credit: { label: 'Crédit', color: '#6A4CE2' },
   fractionne: { label: 'Paiement fractionné', color: '#D92D73' },
+  virement: { label: 'Virement permanent', color: '#00A886' },
   revenu: { label: 'Revenu', color: '#067647' },
 };
 const EXTRA_COLOR = '#32D583';
-export const scType = (sc) => (sc.kind === 'income' ? 'revenu' : sc.type || 'fixe');
+export const scType = (sc) => (sc.kind === 'income' ? 'revenu' : sc.kind === 'transfer' ? 'virement' : sc.type || 'fixe');
 const FREQ = { monthly: 'mensuelle', yearly: 'annuelle', installments: 'en plusieurs fois' };
 
 function occMeta(o) {
@@ -26,10 +27,11 @@ function occMeta(o) {
   } else if (isCredit(sc) && sc.endDate) {
     extra = `crédit · ${occurrences(sc, o.date, sc.endDate).length} échéances restantes`;
   }
+  if (sc.kind === 'transfer') return `${fmtDate(o.date)} · ${extra} · virement vers ${esc(accName(sc.toAccountId))}`;
   return `${fmtDate(o.date)} · ${extra} · ${esc(sc.kind === 'income' ? 'revenu' : S.modeLabel(sc.mode || 'prelevement').toLowerCase())}`;
 }
 function occState(o) {
-  if (o.tx) return `<span class="tag" style="background:var(--green-soft);color:var(--green)">${o.sc.kind === 'income' ? 'reçu' : 'prélevé'} ✓</span>`;
+  if (o.tx) return `<span class="tag" style="background:var(--green-soft);color:var(--green)">${doneWord(o.sc)} ✓</span>`;
   if (o.skipped) return '<span class="tag">pas ce mois-ci</span>';
   if (o.date <= todayISO()) return '<span class="tag" style="background:var(--orange-soft);color:var(--orange-strong)">à confirmer</span>';
   return '';
@@ -87,7 +89,8 @@ export function calendrier(root, params, query) {
       <div class="row" style="padding:10px 0"><a class="link-btn" href="#/ajout?type=income">+ Recette ponctuelle</a><a class="link-btn" href="#/echeance/new?kind=income">+ Revenu régulier</a></div></div>`;
 
   const toCome = occ.filter((o) => o.pending && o.date >= today && !isIn(o));
-  const depensesCard = vue === 'in' ? '' : `<div class="card tight"><div class="row" style="padding-top:12px"><h2>Dépenses encore à venir</h2><b>${signed(-sum(toCome, (o) => o.amount), true)}</b></div>
+  const hasTransfers = toCome.some((o) => o.sc.kind === 'transfer');
+  const depensesCard = vue === 'in' ? '' : `<div class="card tight"><div class="row" style="padding-top:12px"><h2>${hasTransfers ? 'Dépenses et virements à venir' : 'Dépenses encore à venir'}</h2><b>${signed(-sum(toCome, (o) => o.amount), true)}</b></div>
       ${toCome.length ? toCome.map((o) => line(o, false)).join('') : '<div class="empty" style="padding:14px">Plus rien à venir ce mois-ci.</div>'}</div>`;
 
   const legend = Object.entries(SC_TYPES).filter(([k]) => (vue === 'all' ? true : vue === 'in' ? k === 'revenu' : k !== 'revenu')).map(([, t]) => `<span><i style="background:${t.color}"></i>${t.label}</span>`);
@@ -114,27 +117,42 @@ export function echeance(root, params, query) {
   const isNew = params.id === 'new';
   const sc = isNew ? null : S.get('schedule', params.id);
   if (!isNew && !sc) return go('#/calendrier');
-  const presetKind = query.get('kind') === 'income' ? 'income' : 'expense';
+  const presetKind = ['income', 'transfer'].includes(query.get('kind')) ? query.get('kind') : 'expense';
   const st = {
     kind: sc?.kind || presetKind,
     type: sc?.type || (query.get('type') === 'credit' ? 'credit' : 'fixe'),
     freq: sc?.freq || 'monthly',
     tracking: sc?.tracking || 'full',
+    from: sc?.accountId || query.get('from') || null,
+    to: sc?.toAccountId || query.get('to') || null,
   };
+  if (st.kind === 'transfer') {
+    st.from ||= S.courant()?.id;
+    st.to ||= (S.livrets()[0] || {}).id || null;
+  }
   const courant = S.courant();
   const today = todayISO();
   function render() {
     const f = (k, d = '') => esc(sc?.[k] ?? d);
     const income = st.kind === 'income';
-    const credit = !income && st.type === 'credit';
+    const transfer = st.kind === 'transfer';
+    const credit = !income && !transfer && st.type === 'credit';
+    const accOpts = S.accounts().map((a) => [a.id, a.name]);
+    const toAcc = S.get('account', st.to);
+    const fromAcc = S.get('account', st.from);
+    const goalAcc = toAcc?.type === 'livret' ? toAcc : fromAcc?.type === 'livret' ? fromAcc : null;
+    const goalOpts = goalAcc ? S.goals().filter((g) => g.accountId === goalAcc.id).map((g) => [g.id, g.name]) : [];
     root.innerHTML = `<div class="screen no-nav">
-      <div class="topbar"><button class="link-btn" data-act="cancel">Annuler</button><h1>${isNew ? (income ? 'Nouveau revenu' : 'Nouvelle échéance') : 'Modifier'}</h1><div></div></div>
-      <p class="sub">${income ? 'Un revenu qui revient : salaire, CAF, pension… Il compte dans les revenus du mois et se confirme d\'un clic.' : 'Une dépense obligatoire qui revient : loyer, abonnement, crédit, paiement en plusieurs fois…'}</p>
-      ${seg('kind', [['expense', 'Dépense'], ['income', 'Revenu']], st.kind)}
-      <label class="field">Nom<input id="label" value="${f('label')}" placeholder="${income ? 'ex. Salaire' : 'ex. Loyer, Netflix, Fnac TV…'}"></label>
-      <label class="field">Montant de chaque échéance (€)<input id="amount" inputmode="decimal" value="${sc ? String(sc.amount).replace('.', ',') : ''}" placeholder="0,00"></label>
-      ${!income ? `<div class="field">Type${chips('type', Object.entries(SC_TYPES).filter(([k]) => k !== 'revenu').map(([k, v]) => [k, v.label]), st.type)}</div>` : ''}
-      <div class="field">Fréquence${seg('freq', [['monthly', 'Mensuelle'], ['yearly', 'Annuelle'], ...(income ? [] : [['installments', 'En plusieurs fois']])], st.freq)}</div>
+      <div class="topbar"><button class="link-btn" data-act="cancel">Annuler</button><h1>${isNew ? (income ? 'Nouveau revenu' : transfer ? 'Virement permanent' : 'Nouvelle échéance') : 'Modifier'}</h1><div></div></div>
+      <p class="sub">${income ? 'Un revenu qui revient : salaire, CAF, pension… Il compte dans les revenus du mois et se confirme d\'un clic.' : transfer ? 'Un virement qui revient tout seul, par exemple vers une assurance vie ou un livret. Ce n\'est pas une dépense : c\'est de l\'épargne, prévue dans « Il me reste » et confirmée d\'un clic.' : 'Une dépense obligatoire qui revient : loyer, abonnement, crédit, paiement en plusieurs fois…'}</p>
+      ${seg('kind', [['expense', 'Dépense'], ['income', 'Revenu'], ['transfer', 'Virement']], st.kind)}
+      <label class="field">Nom<input id="label" value="${f('label')}" placeholder="${income ? 'ex. Salaire' : transfer ? 'ex. Versement assurance vie' : 'ex. Loyer, Netflix, Fnac TV…'}"></label>
+      ${transfer ? `<div class="grid2"><label class="field">De<select id="from">${options(accOpts, st.from)}</select></label><label class="field">Vers<select id="to">${options(accOpts, st.to)}</select></label></div>
+        ${goalOpts.length ? `<label class="field">Pour quel objectif ?<select id="goal">${options(goalOpts, sc?.goalId || '', 'Argent libre (sans objectif)')}</select></label>` : ''}
+        ${S.livrets().length ? '' : '<p class="small neg">Ajoutez d\'abord votre assurance vie ou votre livret dans Plus › Réglages › Comptes.</p>'}` : ''}
+      <label class="field">Montant de chaque ${transfer ? 'virement' : 'échéance'} (€)<input id="amount" inputmode="decimal" value="${sc ? String(sc.amount).replace('.', ',') : ''}" placeholder="0,00"></label>
+      ${!income && !transfer ? `<div class="field">Type${chips('type', Object.entries(SC_TYPES).filter(([k]) => k !== 'revenu' && k !== 'virement').map(([k, v]) => [k, v.label]), st.type)}</div>` : ''}
+      <div class="field">Fréquence${seg('freq', [['monthly', 'Mensuelle'], ['yearly', 'Annuelle'], ...(income || transfer ? [] : [['installments', 'En plusieurs fois']])], st.freq)}</div>
       ${st.freq === 'installments' ? `<div class="grid2"><label class="field">Nombre d'échéances<input id="count" inputmode="numeric" value="${f('count', 4)}"></label><label class="field">Première échéance<input id="startDate" type="date" value="${f('startDate', today)}"></label></div><div class="sub" id="instInfo"></div>`
       : `<div class="grid2"><label class="field">Jour du mois<input id="day" inputmode="numeric" value="${f('day', income ? S.settings().payDay || 1 : Number(today.slice(8)))}"></label>
         ${st.freq === 'yearly' ? `<label class="field">Mois<select id="month">${options(Array.from({ length: 12 }, (_, i) => [i + 1, capitalize(monthLabel(`2026-${String(i + 1).padStart(2, '0')}`, 'month'))]), sc?.month || Number(today.slice(5, 7)))}</select></label>` : `<label class="field">À partir du<input id="startDate" type="date" value="${f('startDate', today)}"></label>`}</div>
@@ -142,9 +160,9 @@ export function echeance(root, params, query) {
         <label class="field">${credit ? 'Dernière échéance (fin du crédit)' : 'Jusqu\'au (facultatif)'}<input id="endDate" type="date" value="${f('endDate')}"></label>`}
       ${credit ? `<div class="card"><h2>Suivi du crédit</h2>${seg('tracking', [['full', 'Suivi complet'], ['simple', 'Simple mensualité']], st.tracking)}
         ${st.tracking === 'full' ? `<label class="field" style="margin-top:10px">Montant emprunté (€)<input id="borrowed" inputmode="decimal" value="${f('borrowed')}"></label><p class="sub" style="margin-top:6px">Le capital restant dû est estimé à partir du montant emprunté et des échéances restantes.</p>` : '<p class="sub" style="margin-top:8px">La mensualité apparaît dans le calendrier et compte dans le taux d\'endettement.</p>'}</div>` : ''}
-      <label class="field">Catégorie<select id="cat">${options([], '', 'Choisir…')}${categoryOptions(income ? 'income' : 'expense', sc?.categoryId || (income ? 'salaire' : credit ? 'credits' : st.type === 'abonnement' ? 'abonnements' : ''))}</select></label>
+      ${transfer ? '' : `<label class="field">Catégorie<select id="cat">${options([], '', 'Choisir…')}${categoryOptions(income ? 'income' : 'expense', sc?.categoryId || (income ? 'salaire' : credit ? 'credits' : st.type === 'abonnement' ? 'abonnements' : ''))}</select></label>
       <div class="grid2">${!income ? `<label class="field">Paiement<select id="mode">${options(S.modes().map((m) => [m.id, m.label]), sc?.mode || 'prelevement')}</select></label>` : ''}
-        <label class="field">Compte<select id="acc">${options(S.accounts().map((a) => [a.id, a.name]), sc?.accountId || courant?.id)}</select></label></div>
+        <label class="field">Compte<select id="acc">${options(accOpts, sc?.accountId || courant?.id)}</select></label></div>`}
       <div class="form-error" id="err" role="alert"></div>
       <button class="btn block big" data-act="save">${isNew ? 'Ajouter au calendrier' : 'Enregistrer'}</button>
       ${!isNew ? '<button class="btn block danger" data-act="delete">Supprimer cette échéance</button>' : ''}
@@ -152,9 +170,22 @@ export function echeance(root, params, query) {
     bindChoices(root, (name, v) => {
       keep();
       st[name] = v;
-      if (name === 'kind' && v === 'income') st.freq = st.freq === 'installments' ? 'monthly' : st.freq;
+      if (name === 'kind' && v !== 'expense') st.freq = st.freq === 'installments' ? 'monthly' : st.freq;
+      if (name === 'kind' && v === 'transfer') {
+        st.from ||= S.courant()?.id;
+        st.to ||= (S.livrets()[0] || {}).id || null;
+      }
       render();
     });
+    ['#from', '#to'].forEach((s) =>
+      root.querySelector(s)?.addEventListener('change', () => {
+        keep();
+        st.from = root.querySelector('#from').value;
+        st.to = root.querySelector('#to').value;
+        delete draft.goal;
+        render();
+      }),
+    );
     const q = (s) => root.querySelector(s);
     q('[data-act="cancel"]').addEventListener('click', () => back('#/calendrier'));
     q('[data-act="save"]').addEventListener('click', save);
@@ -191,16 +222,20 @@ export function echeance(root, params, query) {
     const amount = round2(parseAmount(q('#amount').value));
     if (!label) return (err.textContent = 'Indiquez un nom.');
     if (!Number.isFinite(amount) || amount <= 0) return (err.textContent = 'Indiquez un montant supérieur à 0.');
+    const transfer = st.kind === 'transfer';
+    if (transfer && (!q('#from').value || q('#from').value === q('#to').value)) return (err.textContent = 'Choisissez deux comptes différents.');
     const data = {
       ...(sc || {}),
       label,
       amount,
       kind: st.kind,
-      type: st.kind === 'income' ? 'revenu' : st.type,
+      type: st.kind === 'income' ? 'revenu' : transfer ? 'virement' : st.type,
       freq: st.freq,
-      categoryId: q('#cat').value || null,
-      mode: st.kind === 'income' ? 'virement' : q('#mode').value,
-      accountId: q('#acc').value,
+      categoryId: transfer ? null : q('#cat').value || null,
+      mode: st.kind === 'expense' ? q('#mode').value : 'virement',
+      accountId: transfer ? q('#from').value : q('#acc').value,
+      toAccountId: transfer ? q('#to').value : null,
+      goalId: transfer ? q('#goal')?.value || null : null,
       skips: sc?.skips || [],
     };
     if (st.freq === 'installments') {
@@ -225,7 +260,7 @@ export function echeance(root, params, query) {
     e.target.disabled = true;
     try {
       await S.put('schedule', data);
-      toast(isNew ? 'Ajouté au calendrier' : 'Échéance enregistrée');
+      toast(isNew ? (transfer ? 'Virement permanent ajouté' : 'Ajouté au calendrier') : 'Échéance enregistrée');
       back('#/calendrier');
     } catch (x) {
       err.textContent = x.message;

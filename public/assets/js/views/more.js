@@ -2,7 +2,7 @@
 import { S, FAMILIES, DEFAULT_MODES, SPEND_FAMILIES } from '../store.js';
 import { stats, currentKey, isCredit, accountBalance, goalInfo } from '../calc.js';
 import { money, esc, todayISO, parseAmount, round2, download, fmtDate } from '../utils.js';
-import { topbar, seg, bindChoices, choice, options, toast, confirmBox } from '../ui.js';
+import { topbar, seg, bindChoices, choice, options, toast, confirmBox, accName } from '../ui.js';
 import { apiPost } from '../api.js';
 import { go, back, refresh } from '../router.js';
 
@@ -28,7 +28,7 @@ export function plus(root) {
     </div>
     <h2 style="font-size:15px;margin:8px 4px 0">Réglages</h2>
     <div class="card tight menu">
-      ${row('#/reglages/comptes', 'Comptes', 'Compte courant, livrets, soldes de départ')}
+      ${row('#/reglages/comptes', 'Comptes', 'Compte courant, épargne, virements permanents')}
       ${row('#/reglages/revenus', 'Revenus et jour de paie', `Mois du ${s.payDay || 1} au ${(s.payDay || 1) === 1 ? 'dernier jour' : (s.payDay || 1) - 1}${incomes.length ? ' · ' + incomes.map((i) => esc(i.label)).join(', ') : ''}`)}
       ${row('#/reglages/categories', 'Catégories', `${S.categories().length} catégories · modifier, ajouter`)}
       ${row('#/reglages/modes', 'Modes de paiement', S.modes().map((m) => esc(m.label)).join(', '))}
@@ -70,22 +70,25 @@ export function reglages(root, params) {
 function comptes(root) {
   root.innerHTML = `<div class="screen">${topbar('Comptes', { back: '#/plus' })}
     <div class="card tight menu">${S.accounts().map((a) => row('#/reglages/compte/' + a.id, esc(a.name), `${a.type === 'courant' ? 'Compte courant' : 'Livret'} · solde ${money(accountBalance(a.id))}`)).join('')}</div>
-    <a class="btn block secondary" href="#/reglages/compte/new">+ Ajouter un livret</a>
-    <p class="sub">Un seul compte courant, autant de livrets que vous voulez. Le solde de départ est celui du jour où vous commencez à suivre le compte.</p></div>`;
+    <a class="btn block secondary" href="#/reglages/compte/new">+ Ajouter un compte d'épargne</a>
+    <p class="sub">Un seul compte courant, autant de comptes d'épargne que vous voulez (livret A, LDDS, assurance vie, PEL…). Le solde de départ est celui du jour où vous commencez à suivre le compte.</p>
+    <h2 style="font-size:15px;margin:8px 4px 0">Virements permanents</h2>
+    <div class="card tight menu">${S.list('schedule').filter((s) => s.kind === 'transfer').map((s) => row('#/echeance/' + s.id, esc(s.label), `${money(s.amount)} · le ${s.day}${s.freq === 'yearly' ? ' (annuel)' : ' de chaque mois'} · ${esc(accName(s.accountId))} → ${esc(accName(s.toAccountId))}`)).join('') || '<div class="empty">Aucun virement permanent.</div>'}</div>
+    <a class="btn block secondary" href="#/echeance/new?kind=transfer">+ Ajouter un virement permanent</a></div>`;
 }
 function compte(root, id) {
   const a = id === 'new' ? null : S.get('account', id);
   const hasCourant = !!S.courant();
   const type = a?.type || (hasCourant ? 'livret' : 'courant');
   root.innerHTML = `<div class="screen no-nav">${topbar(a ? 'Modifier le compte' : 'Nouveau compte', { back: '#/reglages/comptes' })}
-    <label class="field">Nom<input id="name" value="${esc(a?.name || (type === 'courant' ? 'Compte courant' : 'Livret A'))}"></label>
-    <p class="sub">Type : <b>${type === 'courant' ? 'compte courant' : 'livret d\'épargne'}</b></p>
+    <label class="field">Nom<input id="name" value="${esc(a?.name || (type === 'courant' ? 'Compte courant' : ''))}" placeholder="ex. Livret A, Assurance vie, PEL…"></label>
+    <p class="sub">Type : <b>${type === 'courant' ? 'compte courant' : 'compte d\'épargne (livret, assurance vie, PEL…)'}</b></p>
     <div class="grid2"><label class="field">Solde de départ (€)<input id="opening" inputmode="decimal" value="${a ? String(a.opening || 0).replace('.', ',') : ''}" placeholder="0,00"></label>
     <label class="field">À la date du<input id="openingDate" type="date" value="${a?.openingDate || todayISO()}"></label></div>
     <p class="sub">Les opérations datées d'avant cette date ne changent pas le solde.</p>
     <div class="form-error" id="err"></div>
     <button class="btn block big" data-act="save">Enregistrer</button>
-    ${a && a.type === 'livret' ? '<button class="btn block danger" data-act="delete">Supprimer ce livret</button>' : ''}</div>`;
+    ${a && a.type === 'livret' ? '<button class="btn block danger" data-act="delete">Supprimer ce compte</button>' : ''}</div>`;
   root.querySelector('[data-act="save"]').addEventListener('click', async () => {
     const name = root.querySelector('#name').value.trim();
     const opening = round2(parseAmount(root.querySelector('#opening').value || '0'));
@@ -100,8 +103,8 @@ function compte(root, id) {
     }
   });
   root.querySelector('[data-act="delete"]')?.addEventListener('click', async () => {
-    const used = S.list('tx').some((t) => t.accountId === a.id || t.toAccountId === a.id) || S.goals().some((g) => g.accountId === a.id);
-    if (used) return toast('Ce livret a des mouvements ou des objectifs : il ne peut pas être supprimé.', true);
+    const used = S.list('tx').some((t) => t.accountId === a.id || t.toAccountId === a.id) || S.goals().some((g) => g.accountId === a.id) || S.list('schedule').some((s) => s.accountId === a.id || s.toAccountId === a.id);
+    if (used) return toast('Ce compte a des mouvements, des objectifs ou des virements permanents : il ne peut pas être supprimé.', true);
     if (!(await confirmBox('Supprimer ce livret ?', a.name, 'Supprimer', true))) return;
     try {
       await S.del('account', a.id);

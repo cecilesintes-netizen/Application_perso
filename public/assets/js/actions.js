@@ -3,12 +3,20 @@ import { S } from './store.js';
 import { toast, askAmount } from './ui.js';
 import { refresh } from './router.js';
 import { money, esc } from './utils.js';
-import { todayISO } from './utils.js';
+import { todayISO, capitalize } from './utils.js';
+
+export const doneWord = (sc) => (sc.kind === 'income' ? 'reçu' : sc.kind === 'transfer' ? 'viré' : 'prélevé');
 
 /** « Prélevé » : crée l'opération correspondant à l'échéance. */
 export async function confirmOccurrence(o, amount = o.amount) {
   const sc = o.sc;
   try {
+    const date = o.date > todayISO() ? todayISO() : o.date;
+    if (sc.kind === 'transfer') {
+      await S.put('tx', { type: 'transfer', amount, label: sc.label, accountId: sc.accountId, toAccountId: sc.toAccountId, goalId: sc.goalId || null, date, scheduleId: sc.id, occurrence: o.date, createdAt: Date.now() });
+      toast(`${sc.label} : ${money(amount)} viré`);
+      return refresh();
+    }
     await S.put('tx', {
       type: sc.kind === 'income' ? 'income' : 'expense',
       amount,
@@ -21,14 +29,14 @@ export async function confirmOccurrence(o, amount = o.amount) {
       occurrence: o.date,
       createdAt: Date.now(),
     });
-    toast(`${sc.label} : ${money(amount)} ${sc.kind === 'income' ? 'reçu' : 'prélevé'}`);
+    toast(`${sc.label} : ${money(amount)} ${doneWord(sc)}`);
   } catch (e) {
     toast(e.message, true);
   }
   refresh();
 }
 export async function correctOccurrence(o) {
-  const v = await askAmount(`Corriger : ${o.sc.label}`, `Montant prévu : ${money(o.sc.amount)}. Saisissez le montant réellement ${o.sc.kind === 'income' ? 'reçu' : 'prélevé'}.`, o.amount);
+  const v = await askAmount(`Corriger : ${o.sc.label}`, `Montant prévu : ${money(o.sc.amount)}. Saisissez le montant réellement ${doneWord(o.sc)}.`, o.amount);
   if (v == null) return;
   await confirmOccurrence(o, v);
 }
@@ -52,11 +60,14 @@ export async function undoOccurrence(o) {
   refresh();
 }
 export const occButtons = (o, i) => `<div class="actions">
-  <button class="primary" data-act="occ-ok" data-i="${i}">${o.sc.kind === 'income' ? 'Reçu' : 'Prélevé'}</button>
+  <button class="primary" data-act="occ-ok" data-i="${i}">${capitalize(doneWord(o.sc))}</button>
   <button data-act="occ-fix" data-i="${i}">Corriger</button>
   <button class="ghost" data-act="occ-skip" data-i="${i}">Pas ce mois-ci</button></div>`;
 export function bindOccButtons(root, list) {
-  root.addEventListener('click', (e) => {
+  // Écoute sur le contenu de l'écran (remplacé à chaque affichage), pas sur le conteneur
+  // permanent : sinon les anciennes listes resteraient branchées et un clic confirmerait autre chose.
+  const el = root.firstElementChild || root;
+  el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act^="occ-"]');
     if (!b) return;
     const o = list[Number(b.dataset.i)];
