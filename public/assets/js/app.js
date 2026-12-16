@@ -6,7 +6,7 @@ import { setRenderer, noteNavigation, back } from './router.js';
 import { loginScreen, pinScreen, onboarding } from './views/auth.js';
 import { home, debut } from './views/home.js';
 import { ajout, mouvements, livret } from './views/ops.js';
-import { calendrier, echeance, credits } from './views/calendar.js';
+import { calendrier, echeance, credits, echeances } from './views/calendar.js';
 import { budget } from './views/budget.js';
 import { historique, analyse, bilan } from './views/history.js';
 import { objectifs, objectif, nouvelObjectif } from './views/goals.js';
@@ -28,6 +28,7 @@ const routes = [
   [/^\/calendrier$/, calendrier, 'calendar'],
   [/^\/echeance\/(?<id>[\w-]+)$/, echeance, null],
   [/^\/credits$/, credits, 'more'],
+  [/^\/echeances$/, echeances, 'calendar'],
   [/^\/budget$/, budget, 'budget'],
   [/^\/historique$/, historique, 'more'],
   [/^\/analyse$/, analyse, 'more'],

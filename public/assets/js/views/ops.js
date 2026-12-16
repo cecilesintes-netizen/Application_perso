@@ -1,6 +1,6 @@
 // Ajouter une opération (dépense, recette, virement), mouvements d'un compte, suivi d'un livret.
 import { S, guessCategory, FAMILIES } from '../store.js';
-import { accountBalance, accountMoves, livretSplit, goalSaved, currentKey, period, periodName, inPeriod, txEffect, addDays } from '../calc.js';
+import { isWithdrawalLabel, withdrawalInfo, accountBalance, accountMoves, livretSplit, goalSaved, currentKey, period, periodName, inPeriod, txEffect, addDays } from '../calc.js';
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, sum, normalize, monthLabel } from '../utils.js';
 import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, catName, accName, amountClass } from '../ui.js';
 import { go, back } from '../router.js';
@@ -26,7 +26,10 @@ export function ajout(root, params, query) {
     goalId: editing?.goalId ?? query.get('goal') ?? '',
     date: editing?.date || todayISO(),
     note: editing?.note || '',
+    splits: (editing?.splits || []).map((x) => ({ ...x, amount: String(x.amount).replace('.', ',') })),
   };
+  const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
+  const isRetrait = () => st.type === 'expense' && isWithdrawalLabel(st.label);
   if (st.type === 'transfer' && !st.toAccountId) {
     const other = accounts.find((a) => a.id !== st.accountId && (a.type === 'livret') !== (S.get('account', st.accountId)?.type === 'livret'));
     st.toAccountId = (other || accounts.find((a) => a.id !== st.accountId) || {}).id || null;
@@ -53,6 +56,14 @@ export function ajout(root, params, query) {
     if (m) st.mode = m;
     const g = choice(root, 'goal');
     if (g !== undefined) st.goalId = g;
+    if (q('#splits')) {
+      st.splits = [...root.querySelectorAll('[data-split]')].map((r) => ({
+        id: r.dataset.split,
+        label: r.querySelector('[name="sl"]').value,
+        amount: r.querySelector('[name="sa"]').value,
+        categoryId: r.querySelector('[name="sc"]').value || null,
+      }));
+    }
   }
 
   let firstRender = true;
@@ -96,10 +107,10 @@ export function ajout(root, params, query) {
     q('[data-act="delete"]')?.addEventListener('click', remove);
     if (!isT) {
       q('#label').addEventListener('input', () => {
+        const wasRetrait = !!q('#splits');
         st.label = q('#label').value;
-        if (st.catTouched) return;
-        const g = guessCategory(st.label, st.type) || null;
-        if (g !== (st.categoryId || null)) {
+        const g = st.catTouched ? st.categoryId || null : guessCategory(st.label, st.type) || null;
+        if (g !== (st.categoryId || null) || wasRetrait !== isRetrait()) {
           st.categoryId = g;
           read();
           render();
@@ -108,6 +119,22 @@ export function ajout(root, params, query) {
           l.setSelectionRange(l.value.length, l.value.length);
         }
       });
+      q('[data-act="addsplit"]')?.addEventListener('click', () => {
+        read();
+        st.splits.push({ id: newId(), label: '', amount: '', categoryId: null });
+        render();
+        const rows = root.querySelectorAll('[data-split] [name="sl"]');
+        rows[rows.length - 1]?.focus();
+      });
+      root.querySelectorAll('[data-delsplit]').forEach((b) =>
+        b.addEventListener('click', () => {
+          read();
+          st.splits = st.splits.filter((x) => x.id !== b.dataset.delsplit);
+          render();
+        }),
+      );
+      root.querySelectorAll('#splits input, #amount').forEach((i) => i.addEventListener('input', updateSplitSum));
+      updateSplitSum();
       q('#catAll select').addEventListener('change', (e) => {
         st.categoryId = e.target.value;
         st.catTouched = true;
@@ -135,6 +162,37 @@ export function ajout(root, params, query) {
     firstRender = false;
   }
 
+  function updateSplitSum() {
+    const box = root.querySelector('#splitSum');
+    if (!box) return;
+    const total = round2(parseAmount(root.querySelector('#amount').value) || 0);
+    const just = round2(sum([...root.querySelectorAll('[data-split] [name="sa"]')], (i) => parseAmount(i.value) || 0));
+    const left = round2(total - just);
+    box.innerHTML =
+      left < -0.004
+        ? `<span class="neg">Le détail (${money(just)}) dépasse le retrait de ${money(-left)}.</span>`
+        : `Justifié <b>${money(just)}</b> · ${left > 0.004 ? `<b class="neg">${money(left)} non justifiés</b>` : '<b class="pos">tout est justifié ✓</b>'}`;
+  }
+
+  function splitsCard() {
+    if (!isRetrait()) return '';
+    const rows = st.splits
+      .map(
+        (x) => `<div data-split="${esc(x.id)}" style="display:grid;grid-template-columns:1fr 92px 36px;gap:6px;padding:8px 0;border-top:1px solid var(--line, #eee)">
+          <input name="sl" aria-label="Payé quoi" placeholder="ex. marché, coiffeur…" value="${esc(x.label)}">
+          <input name="sa" aria-label="Montant" inputmode="decimal" placeholder="0,00" value="${esc(x.amount)}">
+          <button type="button" class="icon-btn" data-delsplit="${esc(x.id)}" aria-label="Retirer cette ligne">✕</button>
+          <select name="sc" aria-label="Catégorie" style="grid-column:1 / span 3">${options([], '', 'Catégorie : comme le retrait')}${categoryOptions('expense', x.categoryId)}</select>
+        </div>`,
+      )
+      .join('');
+    return `<div class="card" id="splits"><h2>Où est parti ce retrait ?</h2>
+      <p class="sub">Notez ce que vous avez payé en espèces : chaque ligne compte dans sa catégorie. Le reste non justifié reste signalé sur l'accueil.</p>
+      ${rows}
+      <button type="button" class="btn secondary block" data-act="addsplit" style="margin-top:8px">+ Ajouter une ligne</button>
+      <p class="small" id="splitSum" style="margin-top:8px"></p></div>`;
+  }
+
   function updateFamily() {
     const c = S.get('category', st.categoryId);
     const el = root.querySelector('#family');
@@ -155,7 +213,8 @@ export function ajout(root, params, query) {
       ${st.type === 'expense' ? `<div class="field">Mode de paiement${chips('mode', S.modes().map((m) => [m.id, esc(m.label)]), st.mode)}</div>` : ''}
       <div class="grid2"><label class="field">Compte<select id="account">${options(accounts.map((a) => [a.id, a.name]), st.accountId)}</select></label>
       <label class="field">Date<input id="date" type="date" value="${st.date}"></label></div>
-      <label class="field">Note (facultatif)<input id="note" value="${esc(st.note)}" placeholder="ex. anniversaire de Léa"></label>`;
+      <label class="field">Note (facultatif)<input id="note" value="${esc(st.note)}" placeholder="ex. anniversaire de Léa"></label>
+      ${splitsCard()}`;
   }
 
   function goalsFor() {
@@ -232,6 +291,17 @@ export function ajout(root, params, query) {
         date: st.date,
         note: st.note.trim(),
       };
+      if (isRetrait()) {
+        const splits = [];
+        for (const x of st.splits) {
+          const a = round2(parseAmount(x.amount));
+          if (!x.label.trim() && !(a > 0)) continue;
+          if (!(a > 0)) return (err.textContent = `Indiquez le montant de « ${x.label.trim()} » dans le détail du retrait.`);
+          splits.push({ id: x.id, label: x.label.trim() || 'Sans libellé', amount: a, categoryId: x.categoryId || null });
+        }
+        if (sum(splits, (x) => x.amount) > amount + 0.004) return (err.textContent = 'Le détail dépasse le montant du retrait.');
+        data.splits = splits;
+      } else data.splits = [];
     }
     if (editing) data = { ...editing, ...data };
     else data.createdAt = Date.now();
@@ -258,6 +328,14 @@ export function ajout(root, params, query) {
   render();
 }
 
+/* ---------------- Détail d'un retrait (affiché sous la ligne) ---------------- */
+export function withdrawalMeta(t) {
+  if (t.type !== 'expense' || !isWithdrawalLabel(t.label)) return '';
+  const { justified, left } = withdrawalInfo(t);
+  const lines = (t.splits || []).map((x) => `<div class="split-line">↳ ${esc(x.label)} · ${esc(catName(x.categoryId || t.categoryId))} <b>${money(x.amount)}</b></div>`).join('');
+  return `${lines}<div class="split-line ${left > 0.004 ? 'neg' : 'pos'}">${left > 0.004 ? `${money(left)} non justifiés sur ${money(t.amount)}` : `Retrait justifié (${money(justified)}) ✓`}</div>`;
+}
+
 /* ---------------- Ligne d'un mouvement ---------------- */
 function moveLine(m, accId) {
   if (m.kind === 'goal') {
@@ -274,6 +352,7 @@ function moveLine(m, accId) {
     meta = 'Virement interne' + (g ? ' · Objectif : ' + esc(g.name) : '');
   } else {
     meta = `${esc(catName(t.categoryId))}${t.type === 'expense' ? ' · ' + esc(S.modeLabel(t.mode)) : ''}${t.note ? ' · ' + esc(t.note) : ''}`;
+    meta += withdrawalMeta(t);
   }
   return `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(title)}</div><div class="meta">${meta}</div></div><b class="${m.amount > 0 ? 'pos' : ''}">${signed(m.amount)}</b></a>`;
 }

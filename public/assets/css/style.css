@@ -246,3 +246,9 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 @media (min-width: 700px) {
   .screen { padding-top: 28px; }
 }
+
+/* Détail d'un retrait d'espèces */
+#splits [data-split] input, #splits [data-split] select { height: 42px; border-radius: 10px; border: 1px solid var(--field); padding: 0 10px; font-size: 16px; background: #fff; width: 100%; min-width: 0; }
+#splits [data-split] input:focus, #splits [data-split] select:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+.split-line { font-size: 12px; margin-top: 2px; }
+.split-line b { font-weight: 600; }

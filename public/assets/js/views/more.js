@@ -22,6 +22,7 @@ export function plus(root) {
       ${row('#/historique', 'Historique', 'Mois, années, catégories, recherche')}
       ${row('#/analyse', 'Analyse', 'Pourquoi je suis à découvert')}
       ${row('#/objectifs', 'Objectifs', goals.length ? `${active} objectif${active > 1 ? 's' : ''} en cours` : 'Créer un objectif d\'épargne')}
+      ${row('#/echeances', 'Mes échéances', (() => { const n = S.list('schedule').length; return n ? `${n} échéance${n > 1 ? 's' : ''} : prélèvements, abonnements, crédits, virements, revenus` : 'Aucune échéance'; })())}
       ${row('#/credits', 'Crédits', credits.length ? `${credits.length} crédit${credits.length > 1 ? 's' : ''} · ${money(credits.reduce((a, c) => a + Number(c.amount), 0), true)}/mois` : 'Aucun crédit')}
       ${row('#/mouvements', 'Mouvements des comptes', accounts.map((a) => esc(a.name)).join(', '))}
       ${row('#/debut', 'Début de mois', 'Choisir l\'épargne du mois (Kakeibo)')}

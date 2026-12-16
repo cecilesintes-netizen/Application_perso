@@ -22,6 +22,8 @@ function noteHtml(n, i) {
       const left = n.r.planned - n.r.actual;
       return `<a class="note warn" href="#/budget" style="display:block"><b>${esc(n.r.c.name)} :</b> ${Math.round(n.r.ratio * 100)} % du budget utilisé · ${left >= 0 ? money(left, true) + ' restants' : 'dépassé de ' + money(-left, true)}</a>`;
     }
+    case 'withdrawal':
+      return `<a class="note warn" href="#/ajout?id=${n.t.id}" style="display:block"><b>Retrait du ${fmtDate(n.t.date)} :</b> ${money(n.left)} sur ${money(n.t.amount)} non détaillés. Où est parti cet argent ? ›</a>`;
     case 'debt':
       return `<a class="note danger" href="#/credits" style="display:block"><b>Crédits :</b> ${Math.round(n.value * 100)} % de vos revenus partent en crédits (alerte au-delà de 35 %).</a>`;
     default:

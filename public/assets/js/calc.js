@@ -1,6 +1,6 @@
 // Tous les calculs : mois de budget, soldes, échéances, « Il me reste », objectifs…
 import { S, SPEND_FAMILIES, dataVersion } from './store.js';
-import { isoOf, daysInMonth, addMonths, monthOf, todayISO, sum, round2, monthLabel, capitalize, fmtDate, monthsBetween } from './utils.js';
+import { isoOf, daysInMonth, addMonths, monthOf, todayISO, sum, round2, monthLabel, capitalize, fmtDate, monthsBetween, normalize } from './utils.js';
 
 /* ---------------- Dates ---------------- */
 const dt = (iso) => new Date(iso + 'T12:00:00');
@@ -58,6 +58,21 @@ const txByOcc = () =>
     return m;
   });
 export const txsIn = (p) => cached('tx' + p.start + p.end, () => S.list('tx').filter((t) => inPeriod(t.date, p)));
+
+/* ---------------- Retraits d'espèces : détail de ce qui a été payé avec ---------------- */
+export const isWithdrawalLabel = (label) => /\bretrait/.test(normalize(label));
+export const isWithdrawal = (t) => !!t && t.type === 'expense' && isWithdrawalLabel(t.label);
+export function withdrawalInfo(t) {
+  const justified = round2(sum(t.splits || [], (s) => Number(s.amount) || 0));
+  return { justified, left: round2(t.amount - justified) };
+}
+/** Répartition d'une dépense par catégorie : lignes du détail, puis le reste dans la catégorie de l'opération. */
+export function expenseParts(t) {
+  const parts = (t.splits || []).filter((s) => Number(s.amount) > 0).map((s) => ({ categoryId: s.categoryId || t.categoryId || null, amount: Number(s.amount), label: s.label || '' }));
+  const left = round2(t.amount - sum(parts, (x) => x.amount));
+  if (left > 0.004) parts.push({ categoryId: t.categoryId || null, amount: left, label: null, rest: true });
+  return parts;
+}
 
 /* ---------------- Échéances (prélèvements, revenus, crédits) ---------------- */
 /** Dates des échéances d'une ligne du calendrier entre deux dates. */
@@ -268,7 +283,10 @@ function computeStats(key) {
 
   // Dépenses par catégorie et par famille
   const byCat = {};
-  for (const t of txs) if (t.type === 'expense') byCat[t.categoryId || '_'] = (byCat[t.categoryId || '_'] || 0) + t.amount;
+  for (const t of txs) {
+    if (t.type !== 'expense') continue;
+    for (const x of expenseParts(t)) byCat[x.categoryId || '_'] = (byCat[x.categoryId || '_'] || 0) + x.amount;
+  }
   const byFamily = Object.fromEntries(SPEND_FAMILIES.map((f) => [f, 0]));
   for (const [cid, v] of Object.entries(byCat)) {
     const f = (S.get('category', cid) || {}).family;
@@ -367,6 +385,7 @@ export function notifications() {
   else if (S.courant() && st.projected < 0) out.push({ type: 'projected', value: st.projected });
   for (const r of budgetRows(key)) if (r.planned > 0 && r.ratio >= 0.8) out.push({ type: 'budget', r });
   if (st.debtRatio > 0.35) out.push({ type: 'debt', value: st.debtRatio });
+  for (const t of st.txs) if (isWithdrawal(t) && withdrawalInfo(t).left >= 1) out.push({ type: 'withdrawal', t, left: withdrawalInfo(t).left });
   return out;
 }
 
@@ -378,7 +397,7 @@ export function yearTotals(year) {
   const res = {};
   for (const t of S.list('tx')) {
     if (t.type !== 'expense' || keyOf(t.date).slice(0, 4) !== String(year)) continue;
-    res[t.categoryId || '_'] = (res[t.categoryId || '_'] || 0) + t.amount;
+    for (const x of expenseParts(t)) res[x.categoryId || '_'] = (res[x.categoryId || '_'] || 0) + x.amount;
   }
   return res;
 }

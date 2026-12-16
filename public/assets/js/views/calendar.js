@@ -5,6 +5,7 @@ import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2,
 import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar, catName, accName } from '../ui.js';
 import { bindOccButtons, occButtons, doneWord } from '../actions.js';
 import { go, back } from '../router.js';
+import { withdrawalMeta } from './ops.js';
 
 export const SC_TYPES = {
   fixe: { label: 'Charge fixe', color: '#257DE0' },
@@ -79,7 +80,7 @@ export function calendrier(root, params, query) {
   };
   const extraLine = (t) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)} <span class="tag" style="background:var(--green-soft);color:var(--green)">reçu ✓</span></div><div class="meta">${fmtDate(t.date)} · recette ponctuelle · ${esc(catName(t.categoryId))}</div></div><b class="pos">${signed(t.amount)}</b></a>`;
 
-  const expenseLine = (t, withDate = false) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)}</div><div class="meta">${withDate ? fmtDate(t.date) + ' · ' : ''}${esc(catName(t.categoryId))} · ${esc(S.modeLabel(t.mode))}${t.scheduleId ? ' · du calendrier' : ''}${t.note ? ' · ' + esc(t.note) : ''}</div></div><b>${signed(-t.amount)}</b></a>`;
+  const expenseLine = (t, withDate = false) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)}</div><div class="meta">${withDate ? fmtDate(t.date) + ' · ' : ''}${esc(catName(t.categoryId))} · ${esc(S.modeLabel(t.mode))}${t.scheduleId ? ' · du calendrier' : ''}${t.note ? ' · ' + esc(t.note) : ''}${withdrawalMeta(t)}</div></div><b>${signed(-t.amount)}</b></a>`;
   const dayItems = byDay[sel] || [];
   const dayTotal = spentByDay[sel] || 0;
   const dayHtml = dayItems.map(({ o, t, e }) => (e ? expenseLine(e) : t ? extraLine(t) : line(o, true))).join('');
@@ -118,7 +119,7 @@ export function calendrier(root, params, query) {
   if (vue !== 'in') legend.push('<span><b class="neg" style="font-size:11px">−45</b>&nbsp;Dépensé ce jour-là (€)</span>');
 
   root.innerHTML = `<div class="screen">
-    <div class="head"><h1>Calendrier</h1><a class="pill-btn" href="#/echeance/new${vue === 'in' ? '?kind=income' : ''}">+ ${vue === 'in' ? 'Revenu' : 'Échéance'}</a></div>
+    <div class="head"><h1>Calendrier</h1><div style="display:flex;gap:6px"><a class="pill-btn" href="#/echeances" style="background:#fff;color:var(--ink-2);border:1px solid var(--field)">Toutes</a><a class="pill-btn" href="#/echeance/new${vue === 'in' ? '?kind=income' : ''}">+ ${vue === 'in' ? 'Revenu' : 'Échéance'}</a></div></div>
     <div class="seg">${[['all', 'Tout'], ['out', 'Dépenses'], ['in', 'Recettes']].map(([v, l]) => `<a href="${link({ vue: v })}"${v === vue ? ' aria-current="true"' : ''}>${l}</a>`).join('')}</div>
     <div class="card">
       <div class="period"><a class="icon-btn" href="${link({ m: addMonths(month, -1), d: '' })}" aria-label="Mois précédent">‹</a><div class="label"><b>${capitalize(monthLabel(month))}</b></div><a class="icon-btn" href="${link({ m: addMonths(month, 1), d: '' })}" aria-label="Mois suivant">›</a></div>
@@ -334,5 +335,73 @@ export function credits(root) {
       </a>`;
     }).join('') : '<div class="card empty">Aucun crédit enregistré.</div>'}
     <a class="btn block secondary" href="#/echeance/new?type=credit">+ Ajouter un crédit</a>
+  </div>`;
+}
+
+/* ---------------- Toutes mes échéances ---------------- */
+/** Équivalent mensuel d'une échéance (annuelle ÷ 12). */
+const perMonth = (sc) => (sc.freq === 'yearly' ? (Number(sc.amount) || 0) / 12 : Number(sc.amount) || 0);
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+function scWhen(sc) {
+  if (sc.freq === 'yearly') return `le ${sc.day} ${MONTHS[(Number(sc.month) || 1) - 1]} chaque année`;
+  if (sc.freq === 'installments') return `le ${sc.day || Number((sc.startDate || '').slice(8)) || 1} · ${sc.count} fois`;
+  return `le ${sc.day} de chaque mois`;
+}
+
+export function echeances(root, params, query) {
+  const vue = ['out', 'in', 'transfer'].includes(query.get('vue')) ? query.get('vue') : 'all';
+  const today = todayISO();
+  const far = addDays(today, 3 * 366);
+  const all = S.list('schedule').map((sc) => {
+    const end = scheduleEnd(sc);
+    const next = occurrences(sc, today, far)[0] || null;
+    const ended = !next && (!!end && end < today || sc.freq === 'installments');
+    const left = sc.freq === 'installments' || (sc.endDate && isCredit(sc)) ? occurrences(sc, today, end || far).length : null;
+    return { sc, next, ended, left, type: scType(sc) };
+  });
+  const isOut = (x) => x.sc.kind !== 'income' && x.sc.kind !== 'transfer';
+  const active = all.filter((x) => !x.ended);
+  const tot = (f) => sum(active.filter(f), (x) => perMonth(x.sc));
+  const outM = tot(isOut);
+  const inM = tot((x) => x.sc.kind === 'income');
+  const trM = tot((x) => x.sc.kind === 'transfer');
+  const shown = all.filter((x) => (vue === 'all' ? true : vue === 'in' ? x.sc.kind === 'income' : vue === 'transfer' ? x.sc.kind === 'transfer' : isOut(x)));
+  const order = ['fixe', 'abonnement', 'credit', 'fractionne', 'virement', 'revenu'];
+  const line = (x) => {
+    const sc = x.sc;
+    const sign = sc.kind === 'income' ? 'pos' : '';
+    const freq = sc.freq === 'yearly' ? ' /an' : sc.freq === 'installments' ? ' /mois' : ' /mois';
+    const sub = [
+      scWhen(sc),
+      sc.kind === 'transfer' ? `${esc(accName(sc.accountId))} → ${esc(accName(sc.toAccountId))}` : sc.kind === 'income' ? '' : esc(catName(sc.categoryId)),
+      x.left != null && !x.ended ? `${x.left} échéance${x.left > 1 ? 's' : ''} restante${x.left > 1 ? 's' : ''}` : '',
+    ].filter(Boolean).join(' · ');
+    const nxt = x.ended ? `terminée${scheduleEnd(sc) ? ' le ' + fmtDate(scheduleEnd(sc)) : ''}` : x.next ? `prochaine : ${fmtDate(x.next)}` : '';
+    return `<a class="item" href="#/echeance/${sc.id}"><div style="min-width:0"><div>${esc(sc.label)}</div><div class="meta">${sub}</div><div class="meta">${nxt}</div></div><b class="${sign}" style="white-space:nowrap">${money(sc.amount)}<span class="sub" style="font-weight:400">${freq}</span></b></a>`;
+  };
+  const groups = order
+    .map((t) => {
+      const list = shown.filter((x) => x.type === t && !x.ended).sort((a, b) => ((a.next || '9') < (b.next || '9') ? -1 : 1));
+      if (!list.length) return '';
+      const m = sum(list, (x) => perMonth(x.sc));
+      return `<div class="card tight"><div class="row" style="padding-top:12px"><h2><i class="dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${SC_TYPES[t].color};margin-right:6px"></i>${SC_TYPES[t].label}${list.length > 1 ? 's' : ''}</h2><b>${money(m, true)}/mois</b></div>${list.map(line).join('')}</div>`;
+    })
+    .join('');
+  const ended = shown.filter((x) => x.ended);
+  root.innerHTML = `<div class="screen">
+    ${topbar('Mes échéances', { back: '#/plus', right: `<a class="pill-btn" style="white-space:nowrap" href="#/echeance/new${vue === 'in' ? '?kind=income' : vue === 'transfer' ? '?kind=transfer' : ''}">+ Ajouter</a>` })}
+    <div class="card">
+      <h2>Chaque mois, en moyenne</h2>
+      <div class="item"><span>Prélèvements et charges</span><b>${money(outM, true)}</b></div>
+      <div class="item"><span>Virements permanents (épargne)</span><b>${money(trM, true)}</b></div>
+      <div class="item"><span>Revenus réguliers</span><b class="pos">${money(inM, true)}</b></div>
+      <div class="item" style="border-bottom:0"><span><b>Reste après échéances</b></span><b class="${inM - outM - trM < 0 ? 'neg' : 'pos'}">${money(inM - outM - trM, true)}</b></div>
+      <p class="sub" style="margin-top:6px">Les échéances annuelles comptent pour 1/12 par mois. Soit ${money(outM * 12, true)} de charges par an.</p>
+    </div>
+    <div class="seg">${[['all', 'Tout'], ['out', 'Dépenses'], ['transfer', 'Virements'], ['in', 'Revenus']].map(([v, l]) => `<a href="#/echeances?vue=${v}"${v === vue ? ' aria-current="true"' : ''}>${l}</a>`).join('')}</div>
+    ${groups || '<div class="card empty">Aucune échéance ici. Ajoutez vos prélèvements, abonnements, crédits ou virements permanents.</div>'}
+    ${ended.length ? `<div class="card tight"><div style="padding-top:12px"><h2>Terminées</h2></div>${ended.map(line).join('')}</div>` : ''}
+    <a class="btn block secondary" href="#/calendrier">Voir dans le calendrier</a>
   </div>`;
 }
