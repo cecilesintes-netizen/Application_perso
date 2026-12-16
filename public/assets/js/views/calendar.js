@@ -125,7 +125,8 @@ export function calendrier(root, params, query) {
   const isPast = today > rp.end;
   const resNow = round2(rs.incomeActual - rs.spent);
   const resEnd = round2(rs.income - rs.spent - rs.mandatoryToCome);
-  const saved = round2(rs.netSaved + rs.transfersToCome);
+  // Argent pris sur les livrets pour couvrir le compte courant (pas de découvert) et pas encore remis
+  const toPutBack = round2(rs.withdrawn - rs.deposited);
   const pLink = (d) => link({ m: monthOf(d), d });
   const resultCard = `<div class="card" id="result">
       <div class="period"><a class="icon-btn" href="${pLink(addDays(rp.start, -1))}" aria-label="Période de paie précédente">‹</a><div class="label"><b>Résultat</b><span class="sub">du ${fmtDate(rp.start)} au ${fmtDate(rp.end)}</span></div><a class="icon-btn" href="${pLink(addDays(rp.end, 1))}" aria-label="Période de paie suivante">›</a></div>
@@ -133,7 +134,14 @@ export function calendrier(root, params, query) {
       <div class="item"><span>Dépenses faites</span><b>${signed(-rs.spent)}</b></div>
       <div class="item" style="border-bottom:0"><span><b>${isPast ? 'Résultat de la période' : 'Résultat à ce jour'}</b></span><b class="${resNow < 0 ? 'neg' : 'pos'}" style="font-size:20px">${signed(resNow)}</b></div>
       ${rs.incomeToCome || rs.mandatoryToCome ? `<p class="sub" style="margin-top:4px">${isPast ? 'Non confirmé' : 'Encore à venir'} : ${rs.incomeToCome ? `+${money(rs.incomeToCome)} de recettes` : ''}${rs.incomeToCome && rs.mandatoryToCome ? ' et ' : ''}${rs.mandatoryToCome ? `−${money(rs.mandatoryToCome)} de prélèvements` : ''}.<br><b>Résultat prévu fin de période : <span class="${resEnd < 0 ? 'neg' : 'pos'}">${signed(resEnd)}</span></b></p>` : ''}
-      ${saved > 0 ? `<p class="sub" style="margin-top:4px">Virements vers l'épargne${isNow ? ' (faits et prévus)' : ''} : ${money(saved)}. Ce n'est pas une dépense, ils ne sont pas retirés du résultat.</p>` : ''}
+      ${rs.withdrawn > 0 || rs.deposited > 0 || rs.transfersToCome > 0 ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)">
+        <h2 style="font-size:15px">Mouvements avec l'épargne <span class="sub" style="font-weight:400">· hors résultat</span></h2>
+        <div class="item"><span>Sorti des livrets</span><b>${money(rs.withdrawn)}</b></div>
+        <div class="item"><span>Remis sur les livrets</span><b>${money(rs.deposited)}</b></div>
+        ${toPutBack > 0.004
+          ? `<div class="item" style="border-bottom:0"><span><b>Reste à remettre</b></span><b class="neg">${money(toPutBack)}</b></div>${rs.transfersToCome > 0 ? `<p class="sub">Virements permanents encore prévus : ${money(rs.transfersToCome)}${rs.transfersToCome >= toPutBack ? ', ils couvriront ce qui manque' : ''}.</p>` : ''}`
+          : `<div class="item" style="border-bottom:0"><span><b>${rs.withdrawn > 0 ? 'Tout est remis ✓ · épargné en plus' : 'Épargné'}</b></span><b class="pos">${money(-toPutBack)}</b></div>${rs.transfersToCome > 0 ? `<p class="sub">Encore prévu : ${money(rs.transfersToCome)} de virements permanents.</p>` : ''}`}
+      </div>` : ''}
     </div>`;
 
   root.innerHTML = `<div class="screen">
