@@ -238,6 +238,22 @@ function manualMatches() {
     return { map, used };
   });
 }
+/** Opérations déjà enregistrées qui ressemblent à celle-ci (même type, libellé proche, même montant, à 10 jours près). */
+export function similarTx(data) {
+  return S.list('tx').filter(
+    (t) =>
+      t.id !== data.id &&
+      t.type === data.type &&
+      Math.abs(diffDays(t.date, data.date)) <= 10 &&
+      Math.abs(t.amount - data.amount) <= Math.max(1, data.amount * 0.02) &&
+      (labelMatch(t.label, data.label) || (isSalaryTx(t) && isSalaryTx(data))),
+  );
+}
+/** Salaires enregistrés plusieurs fois dans un même mois de budget (doublon probable). */
+export function salaryDuplicates(p) {
+  const list = S.list('tx').filter((t) => isSalaryTx(t) && t.date >= p.start && t.date <= p.end).sort((a, b) => (a.date < b.date ? -1 : 1));
+  return list.length > 1 ? list : [];
+}
 /** Opérations saisies à la main déjà rattachées à une échéance (à ne pas afficher deux fois). */
 export const matchedTxIds = () => manualMatches().used;
 
@@ -522,6 +538,8 @@ export function notifications() {
   if (opening) from = from > period(keyOf(opening)).start ? from : period(keyOf(opening)).start;
   const due = occList(from, today).filter((o) => o.pending && (!o.sc.startDate || o.date >= o.sc.startDate));
   for (const o of due) out.push({ type: 'confirm', o });
+  const dups = salaryDuplicates(st.p);
+  if (dups.length) out.push({ type: 'dupsalary', list: dups });
   for (const o of occList(tomorrow, tomorrow).filter((x) => x.pending)) out.push({ type: 'tomorrow', o });
   if (!st.plan && st.isCurrent) out.push({ type: 'newmonth' });
   if (S.courant() && st.balance < 0) out.push({ type: 'negative', value: st.balance });

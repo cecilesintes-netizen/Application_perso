@@ -25,6 +25,8 @@ function noteHtml(n, i) {
     }
     case 'withdrawal':
       return `<a class="note warn" href="#/ajout?id=${n.t.id}" style="display:block"><b>Retrait du ${fmtDate(n.t.date)} :</b> ${money(n.left)} sur ${money(n.t.amount)} non détaillés. Où est parti cet argent ? ›</a>`;
+    case 'dupsalary':
+      return `<div class="note danger"><b>Salaire enregistré ${n.list.length} fois ce mois-ci :</b> ${n.list.map((t) => `<a href="#/ajout?id=${t.id}" style="text-decoration:underline">${esc(t.label)} du ${fmtDate(t.date)} (${money(t.amount)})</a>`).join(', ')}. Si c'est un doublon, ouvrez-en un et supprimez-le.</div>`;
     case 'debt':
       return `<a class="note danger" href="#/credits" style="display:block"><b>Crédits :</b> ${Math.round(n.value * 100)} % de vos revenus partent en crédits (alerte au-delà de 35 %).</a>`;
     default:

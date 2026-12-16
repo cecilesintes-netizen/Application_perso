@@ -1,6 +1,6 @@
 // Ajouter une opération (dépense, recette, virement), mouvements d'un compte, suivi d'un livret.
 import { S, guessCategory, FAMILIES } from '../store.js';
-import { asExpenseAcc, isWithdrawalLabel, withdrawalInfo, accountBalance, accountMoves, livretSplit, goalSaved, currentKey, period, periodName, inPeriod, txEffect, addDays } from '../calc.js';
+import { similarTx, asExpenseAcc, isWithdrawalLabel, withdrawalInfo, accountBalance, accountMoves, livretSplit, goalSaved, currentKey, period, periodName, inPeriod, txEffect, addDays } from '../calc.js';
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, sum, normalize, monthLabel } from '../utils.js';
 import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, catName, accName, amountClass } from '../ui.js';
 import { go, back } from '../router.js';
@@ -309,6 +309,13 @@ export function ajout(root, params, query) {
     }
     if (editing) data = { ...editing, ...data };
     else data.createdAt = Date.now();
+    if (!editing && data.type !== 'transfer') {
+      const same = similarTx(data);
+      if (same.length) {
+        const t = same[0];
+        if (!(await confirmBox('Déjà enregistrée ?', `« ${t.label} » de ${money(t.amount)} est déjà enregistrée (le ${fmtDate(t.date)}). L'enregistrer quand même ?`, 'Enregistrer quand même'))) return;
+      }
+    }
     e.target.disabled = true;
     try {
       await S.put('tx', data);
