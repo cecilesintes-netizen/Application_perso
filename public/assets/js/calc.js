@@ -68,11 +68,26 @@ export function withdrawalInfo(t) {
 }
 /** Répartition d'une dépense par catégorie : lignes du détail, puis le reste dans la catégorie de l'opération. */
 export function expenseParts(t) {
-  const parts = (t.splits || []).filter((s) => Number(s.amount) > 0).map((s) => ({ categoryId: s.categoryId || t.categoryId || null, amount: Number(s.amount), label: s.label || '' }));
+  const cat = t.type === 'transfer' ? (S.get('account', t.toAccountId) || {}).categoryId || null : t.categoryId || null;
+  const parts = (t.splits || []).filter((s) => Number(s.amount) > 0).map((s) => ({ categoryId: s.categoryId || cat, amount: Number(s.amount), label: s.label || '' }));
   const left = round2(t.amount - sum(parts, (x) => x.amount));
-  if (left > 0.004) parts.push({ categoryId: t.categoryId || null, amount: left, label: null, rest: true });
+  if (left > 0.004) parts.push({ categoryId: cat, amount: left, label: null, rest: true });
   return parts;
 }
+
+/* ---------------- Comptes dont les versements comptent comme une dépense (ex. assurance vie) ---------------- */
+/** Par défaut : oui pour un compte nommé « assurance vie », sinon c'est de l'épargne. */
+export const asExpenseAcc = (a) => !!a && a.type !== 'courant' && (a.asExpense ?? /assurance vie/.test(normalize(a.name || '')));
+const accOf = (id) => S.get('account', id);
+const isCourantId = (id) => (accOf(id) || {}).type === 'courant';
+/** Virement du compte courant vers un compte « dépense » : compté comme une dépense. */
+export const isSpendTransfer = (t) => t.type === 'transfer' && isCourantId(t.accountId) && asExpenseAcc(accOf(t.toAccountId));
+/** Argent qui revient d'un compte « dépense » vers le compte courant : compté comme une recette. */
+export const isBackTransfer = (t) => t.type === 'transfer' && isCourantId(t.toAccountId) && asExpenseAcc(accOf(t.accountId));
+export const isSpending = (t) => t.type === 'expense' || isSpendTransfer(t);
+const isSpendSc = (sc) => sc.kind === 'transfer' && isCourantId(sc.accountId) && asExpenseAcc(accOf(sc.toAccountId));
+/** Catégorie d'une échéance (pour un virement « dépense » : celle du compte destinataire). */
+export const scCategory = (sc) => (sc.kind === 'transfer' ? (accOf(sc.toAccountId) || {}).categoryId || null : sc.categoryId || null);
 
 /* ---------------- Échéances (prélèvements, revenus, crédits) ---------------- */
 /** Dates des échéances d'une ligne du calendrier entre deux dates. */
@@ -118,7 +133,7 @@ export function occList(from, to) {
 }
 export const isCredit = (sc) => sc.type === 'credit';
 export const isTransferSc = (sc) => sc.kind === 'transfer';
-export const isExpenseSc = (sc) => sc.kind !== 'income' && sc.kind !== 'transfer';
+export const isExpenseSc = (sc) => (sc.kind !== 'income' && sc.kind !== 'transfer') || isSpendSc(sc);
 /** Effet d'une échéance sur un compte (+ entrée, − sortie). */
 export function occEffect(o, accId) {
   const sc = o.sc;
@@ -130,6 +145,7 @@ export function occEffect(o, accId) {
 /** Épargne d'un virement permanent : + vers l'épargne, − quand on reprend sur le compte courant. */
 function occSaving(o) {
   if (o.sc.kind !== 'transfer') return 0;
+  if (asExpenseAcc(S.get('account', o.sc.toAccountId)) || asExpenseAcc(S.get('account', o.sc.accountId))) return 0;
   const from = (S.get('account', o.sc.accountId) || {}).type;
   const to = (S.get('account', o.sc.toAccountId) || {}).type;
   if (from === 'courant' && to !== 'courant') return o.amount;
@@ -242,8 +258,8 @@ function computeStats(key) {
   const courant = S.courant();
   const accType = (id) => (S.get('account', id) || {}).type;
 
-  const incomeActual = sum(txs.filter((t) => t.type === 'income'), (t) => t.amount);
-  const spent = sum(txs.filter((t) => t.type === 'expense'), (t) => t.amount);
+  const incomeActual = sum(txs.filter((t) => t.type === 'income' || isBackTransfer(t)), (t) => t.amount);
+  const spent = sum(txs.filter(isSpending), (t) => t.amount);
   const occ = occList(p.start, p.end);
   const pending = occ.filter((o) => o.pending);
   const incomeToCome = sum(pending.filter((o) => o.sc.kind === 'income'), (o) => o.amount);
@@ -258,6 +274,7 @@ function computeStats(key) {
   let withdrawn = 0;
   for (const t of txs) {
     if (t.type !== 'transfer') continue;
+    if (isSpendTransfer(t) || isBackTransfer(t)) continue;
     const from = accType(t.accountId);
     const to = accType(t.toAccountId);
     if (from === 'courant' && to === 'livret') deposited += t.amount;
@@ -284,7 +301,7 @@ function computeStats(key) {
   // Dépenses par catégorie et par famille
   const byCat = {};
   for (const t of txs) {
-    if (t.type !== 'expense') continue;
+    if (!isSpending(t)) continue;
     for (const x of expenseParts(t)) byCat[x.categoryId || '_'] = (byCat[x.categoryId || '_'] || 0) + x.amount;
   }
   const byFamily = Object.fromEntries(SPEND_FAMILIES.map((f) => [f, 0]));
@@ -299,7 +316,7 @@ function computeStats(key) {
   for (let s = p.start, i = 0; s <= p.end; s = addDays(s, 7), i++) {
     const e = addDays(s, 6) > p.end ? p.end : addDays(s, 6);
     const days = diffDays(s, e) + 1;
-    const wSpent = sum(txs.filter((t) => t.type === 'expense' && !t.scheduleId && t.date >= s && t.date <= e), (t) => t.amount);
+    const wSpent = sum(txs.filter((t) => isSpending(t) && !t.scheduleId && t.date >= s && t.date <= e), (t) => t.amount);
     weeks.push({ i, start: s, end: e, days, budget: round2((weekBase * days) / p.days), spent: round2(wSpent), current: today >= s && today <= e });
   }
   const week = weeks.find((w) => w.current) || null;
@@ -328,7 +345,7 @@ export function plannedFor(key, cat) {
   if (b && b.amounts && b.amounts[cat.id] != null) return Number(b.amounts[cat.id]) || 0;
   if (Number(cat.budget)) return Number(cat.budget);
   const p = period(key);
-  return sum(occList(p.start, p.end).filter((o) => !o.skipped && isExpenseSc(o.sc) && o.sc.categoryId === cat.id), (o) => o.amount);
+  return sum(occList(p.start, p.end).filter((o) => !o.skipped && isExpenseSc(o.sc) && scCategory(o.sc) === cat.id), (o) => o.amount);
 }
 export function budgetRows(key) {
   const st = stats(key);
@@ -396,7 +413,7 @@ export function lastKeys(n, endKey = currentKey()) {
 export function yearTotals(year) {
   const res = {};
   for (const t of S.list('tx')) {
-    if (t.type !== 'expense' || keyOf(t.date).slice(0, 4) !== String(year)) continue;
+    if (!isSpending(t) || keyOf(t.date).slice(0, 4) !== String(year)) continue;
     for (const x of expenseParts(t)) res[x.categoryId || '_'] = (res[x.categoryId || '_'] || 0) + x.amount;
   }
   return res;

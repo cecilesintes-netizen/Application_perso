@@ -1,6 +1,6 @@
 // Calendrier des obligatoires, fiche d'une échéance, crédits.
 import { S } from '../store.js';
-import { occList, occurrences, scheduleEnd, stats, currentKey, isCredit, addDays, dateIn, keyOf, period } from '../calc.js';
+import { occList, occurrences, scheduleEnd, stats, currentKey, isCredit, addDays, dateIn, keyOf, period, isSpending, isExpenseSc, scCategory } from '../calc.js';
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, monthOf, monthLabel, capitalize, daysInMonth, sum } from '../utils.js';
 import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar, catName, accName, fold, bindFolds } from '../ui.js';
 import { bindOccButtons, occButtons, doneWord } from '../actions.js';
@@ -51,7 +51,7 @@ export function calendrier(root, params, query) {
   // Recettes saisies à la main (hors revenus réguliers du calendrier)
   const extras = vue === 'out' ? [] : S.list('tx').filter((t) => t.type === 'income' && !t.scheduleId && t.date >= first && t.date <= last).sort((a, b) => (a.date < b.date ? -1 : 1));
   // Dépenses réellement faites (saisies avec + ou prélèvements confirmés)
-  const spent = vue === 'in' ? [] : S.list('tx').filter((t) => t.type === 'expense' && t.date >= first && t.date <= last).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0)));
+  const spent = vue === 'in' ? [] : S.list('tx').filter((t) => isSpending(t) && t.date >= first && t.date <= last).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0)));
   const spentByDay = {};
   for (const t of spent) spentByDay[t.date] = (spentByDay[t.date] || 0) + t.amount;
   const byDay = {};
@@ -80,7 +80,10 @@ export function calendrier(root, params, query) {
   };
   const extraLine = (t) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)} <span class="tag" style="background:var(--green-soft);color:var(--green)">reçu ✓</span></div><div class="meta">${fmtDate(t.date)} · recette ponctuelle · ${esc(catName(t.categoryId))}</div></div><b class="pos">${signed(t.amount)}</b></a>`;
 
-  const expenseLine = (t, withDate = false) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)}</div><div class="meta">${withDate ? fmtDate(t.date) + ' · ' : ''}${esc(catName(t.categoryId))} · ${esc(S.modeLabel(t.mode))}${t.scheduleId ? ' · du calendrier' : ''}${t.note ? ' · ' + esc(t.note) : ''}${withdrawalMeta(t)}</div></div><b>${signed(-t.amount)}</b></a>`;
+  const expenseLine = (t, withDate = false) => {
+    if (t.type === 'transfer') return `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label || 'Versement ' + accName(t.toAccountId))}</div><div class="meta">${withDate ? fmtDate(t.date) + ' · ' : ''}${esc(catName(scCategory({ kind: 'transfer', toAccountId: t.toAccountId })))} · virement vers ${esc(accName(t.toAccountId))} (compté en dépense)</div></div><b>${signed(-t.amount)}</b></a>`;
+    return `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)}</div><div class="meta">${withDate ? fmtDate(t.date) + ' · ' : ''}${esc(catName(t.categoryId))} · ${esc(S.modeLabel(t.mode))}${t.scheduleId ? ' · du calendrier' : ''}${t.note ? ' · ' + esc(t.note) : ''}${withdrawalMeta(t)}</div></div><b>${signed(-t.amount)}</b></a>`;
+  };
   const dayItems = byDay[sel] || [];
   const dayTotal = spentByDay[sel] || 0;
   const dayHtml = dayItems.map(({ o, t, e }) => (e ? expenseLine(e) : t ? extraLine(t) : line(o, true))).join('');
@@ -388,12 +391,12 @@ export function echeances(root, params, query) {
     const left = sc.freq === 'installments' || (sc.endDate && isCredit(sc)) ? occurrences(sc, today, end || far).length : null;
     return { sc, next, ended, left, type: scType(sc) };
   });
-  const isOut = (x) => x.sc.kind !== 'income' && x.sc.kind !== 'transfer';
+  const isOut = (x) => isExpenseSc(x.sc);
   const active = all.filter((x) => !x.ended);
   const tot = (f) => sum(active.filter(f), (x) => perMonth(x.sc));
   const outM = tot(isOut);
   const inM = tot((x) => x.sc.kind === 'income');
-  const trM = tot((x) => x.sc.kind === 'transfer');
+  const trM = tot((x) => x.sc.kind === 'transfer' && !isExpenseSc(x.sc));
   const shown = all.filter((x) => (vue === 'all' ? true : vue === 'in' ? x.sc.kind === 'income' : vue === 'transfer' ? x.sc.kind === 'transfer' : isOut(x)));
   const order = ['fixe', 'abonnement', 'credit', 'fractionne', 'virement', 'revenu'];
   const line = (x) => {
@@ -402,7 +405,7 @@ export function echeances(root, params, query) {
     const freq = sc.freq === 'yearly' ? ' /an' : sc.freq === 'installments' ? ' /mois' : ' /mois';
     const sub = [
       scWhen(sc),
-      sc.kind === 'transfer' ? `${esc(accName(sc.accountId))} → ${esc(accName(sc.toAccountId))}` : sc.kind === 'income' ? '' : esc(catName(sc.categoryId)),
+      sc.kind === 'transfer' ? `${esc(accName(sc.accountId))} → ${esc(accName(sc.toAccountId))}${isExpenseSc(sc) ? ' · compté en dépense' : ''}` : sc.kind === 'income' ? '' : esc(catName(sc.categoryId)),
       x.left != null && !x.ended ? `${x.left} échéance${x.left > 1 ? 's' : ''} restante${x.left > 1 ? 's' : ''}` : '',
     ].filter(Boolean).join(' · ');
     const nxt = x.ended ? `terminée${scheduleEnd(sc) ? ' le ' + fmtDate(scheduleEnd(sc)) : ''}` : x.next ? `prochaine : ${fmtDate(x.next)}` : '';

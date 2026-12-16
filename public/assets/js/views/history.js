@@ -1,6 +1,6 @@
 // Historique, recherche, analyse (« pourquoi je suis à découvert ») et bilan du mois.
 import { S, FAMILIES, SPEND_FAMILIES } from '../store.js';
-import { expenseParts, stats, lastKeys, currentKey, period, periodName, yearTotals, keyOf, dailyBalance, budgetRows, addDays } from '../calc.js';
+import { expenseParts, isSpending, stats, lastKeys, currentKey, period, periodName, yearTotals, keyOf, dailyBalance, budgetRows, addDays } from '../calc.js';
 import { money, signed, esc, fmtDate, addMonths, sum, normalize, parseAmount, monthLabel, round2, todayISO, capitalize } from '../utils.js';
 import { columns, lineChart, toast, catName, accName, bar } from '../ui.js';
 import { go, refresh } from '../router.js';
@@ -57,7 +57,7 @@ export function historique(root, params, query) {
     body = `<label class="field">Catégorie<select id="cat">${cats.map((c) => `<option value="${c.id}"${c.id === cid ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
       <div class="card"><h2>${esc(catName(cid))} mois par mois</h2><div style="margin-top:12px">${columns(keys.map((k, i) => ({ label: monthLabel(k, 'short').slice(0, 3), values: [vals[i]] })), [FAMILIES[(S.get('category', cid) || {}).family || 'extra'].color])}</div>
         <div class="grid3" style="margin-top:12px"><div class="stat"><span class="label">Ce mois-ci</span><b>${money(vals[11], true)}</b></div><div class="stat"><span class="label">Moyenne</span><b>${money(avg, true)}</b></div><div class="stat"><span class="label">Sur 12 mois</span><b>${money(sum(vals), true)}</b></div></div></div>
-      <div class="card tight">${S.list('tx').filter((t) => t.type === 'expense').flatMap((t) => expenseParts(t).filter((x) => x.categoryId === cid).map((x) => ({ t, x }))).sort((a, b) => (a.t.date < b.t.date ? 1 : -1)).slice(0, 30).map(({ t, x }) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(x.label || t.label)}</div><div class="meta">${fmtDate(t.date, { day: 'numeric', month: 'short', year: 'numeric' })}${x.label ? ' · payé avec ' + esc(t.label) : ''}</div></div><b>${signed(-x.amount)}</b></a>`).join('') || '<div class="empty">Aucune dépense dans cette catégorie.</div>'}</div>`;
+      <div class="card tight">${S.list('tx').filter(isSpending).flatMap((t) => expenseParts(t).filter((x) => x.categoryId === cid).map((x) => ({ t, x }))).sort((a, b) => (a.t.date < b.t.date ? 1 : -1)).slice(0, 30).map(({ t, x }) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(x.label || t.label)}</div><div class="meta">${fmtDate(t.date, { day: 'numeric', month: 'short', year: 'numeric' })}${x.label ? ' · payé avec ' + esc(t.label) : ''}</div></div><b>${signed(-x.amount)}</b></a>`).join('') || '<div class="empty">Aucune dépense dans cette catégorie.</div>'}</div>`;
     setTimeout(() => root.querySelector('#cat')?.addEventListener('change', (e) => go('#/historique?cat=' + e.target.value)));
   }
   root.innerHTML = `<div class="screen">${backTop('Historique')}${tabs(vue)}${body}</div>`;

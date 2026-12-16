@@ -1,8 +1,8 @@
 // Menu « Plus » et réglages (comptes, revenus et jour de paie, catégories, modes de paiement, sécurité).
 import { S, FAMILIES, DEFAULT_MODES, SPEND_FAMILIES } from '../store.js';
-import { stats, currentKey, isCredit, accountBalance, goalInfo } from '../calc.js';
+import { stats, currentKey, isCredit, accountBalance, goalInfo, asExpenseAcc } from '../calc.js';
 import { money, esc, todayISO, parseAmount, round2, download, fmtDate } from '../utils.js';
-import { topbar, seg, bindChoices, choice, options, toast, confirmBox, accName } from '../ui.js';
+import { topbar, seg, bindChoices, choice, options, categoryOptions, toast, confirmBox, accName } from '../ui.js';
 import { apiPost } from '../api.js';
 import { go, back, refresh } from '../router.js';
 
@@ -87,16 +87,45 @@ function compte(root, id) {
     <div class="grid2"><label class="field">Solde de départ (€)<input id="opening" inputmode="decimal" value="${a ? String(a.opening || 0).replace('.', ',') : ''}" placeholder="0,00"></label>
     <label class="field">À la date du<input id="openingDate" type="date" value="${a?.openingDate || todayISO()}"></label></div>
     <p class="sub">Les opérations datées d'avant cette date ne changent pas le solde.</p>
+    ${type !== 'courant' ? `<div class="field">L'argent versé sur ce compte, je le considère comme :${seg('asExp', [['0', 'De l\'épargne'], ['1', 'Une dépense']], asExpenseAcc(a || { type, name: '' }) ? '1' : '0')}</div>
+    <div id="expBox"><label class="field">Catégorie de cette dépense<select id="expCat">${options([], '', 'Sans catégorie')}${categoryOptions('expense', a?.categoryId || null)}</select></label>
+    <p class="sub">Chaque versement depuis le compte courant compte dans « Dépenses faites », le résultat, le budget et l'historique, et plus dans l'épargne.</p></div>
+    <p class="sub" id="savBox">Les versements comptent comme de l'épargne : ils ne sont pas des dépenses.</p>` : ''}
     <div class="form-error" id="err"></div>
     <button class="btn block big" data-act="save">Enregistrer</button>
     ${a && a.type === 'livret' ? '<button class="btn block danger" data-act="delete">Supprimer ce compte</button>' : ''}</div>`;
+  let asExp = type !== 'courant' && asExpenseAcc(a || { type, name: '' }) ? '1' : '0';
+  const showExp = () => {
+    const e = root.querySelector('#expBox');
+    if (!e) return;
+    e.hidden = asExp !== '1';
+    root.querySelector('#savBox').hidden = asExp === '1';
+  };
+  showExp();
+  bindChoices(root, (name, v) => {
+    if (name === 'asExp') {
+      asExp = v;
+      showExp();
+    }
+  });
+  // nouveau compte : proposer « dépense » dès que le nom parle d'assurance vie
+  root.querySelector('#name').addEventListener('input', (ev) => {
+    if (a || type === 'courant') return;
+    const v = asExpenseAcc({ type, name: ev.target.value }) ? '1' : '0';
+    if (v !== asExp) {
+      asExp = v;
+      root.querySelectorAll('[data-seg="asExp"] button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+      showExp();
+    }
+  });
   root.querySelector('[data-act="save"]').addEventListener('click', async () => {
     const name = root.querySelector('#name').value.trim();
     const opening = round2(parseAmount(root.querySelector('#opening').value || '0'));
     if (!name) return (root.querySelector('#err').textContent = 'Donnez un nom au compte.');
     if (!Number.isFinite(opening)) return (root.querySelector('#err').textContent = 'Solde invalide.');
     try {
-      await S.put('account', { ...(a || { type, order: S.accounts().length }), name, opening, openingDate: root.querySelector('#openingDate').value || todayISO() });
+      const extra = type !== 'courant' ? { asExpense: asExp === '1', categoryId: asExp === '1' ? root.querySelector('#expCat').value || null : a?.categoryId || null } : {};
+      await S.put('account', { ...(a || { type, order: S.accounts().length }), name, opening, openingDate: root.querySelector('#openingDate').value || todayISO(), ...extra });
       toast('Compte enregistré');
       back('#/reglages/comptes');
     } catch (e) {

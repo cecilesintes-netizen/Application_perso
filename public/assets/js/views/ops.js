@@ -1,6 +1,6 @@
 // Ajouter une opération (dépense, recette, virement), mouvements d'un compte, suivi d'un livret.
 import { S, guessCategory, FAMILIES } from '../store.js';
-import { isWithdrawalLabel, withdrawalInfo, accountBalance, accountMoves, livretSplit, goalSaved, currentKey, period, periodName, inPeriod, txEffect, addDays } from '../calc.js';
+import { asExpenseAcc, isWithdrawalLabel, withdrawalInfo, accountBalance, accountMoves, livretSplit, goalSaved, currentKey, period, periodName, inPeriod, txEffect, addDays } from '../calc.js';
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, sum, normalize, monthLabel } from '../utils.js';
 import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, catName, accName, amountClass } from '../ui.js';
 import { go, back } from '../router.js';
@@ -262,7 +262,9 @@ export function ajout(root, params, query) {
     }
     lines += `<div class="item"><span>${esc(to.name)}</span><b>${money(base(to.id), true)} → ${money(base(to.id) + amt, true)}</b></div>`;
     let msg = '';
-    if (from.type === 'courant' && to.type === 'livret') msg = `Un virement n'est ni une dépense ni une recette : vos revenus du mois ne changent pas, mais « Il me reste » diminue de ${money(amt, true)} (mis de côté).`;
+    if (from.type === 'courant' && asExpenseAcc(to)) msg = `Ce versement vers ${esc(to.name)} compte comme une dépense : il apparaît dans « Dépenses faites » et diminue votre résultat de ${money(amt, true)}.`;
+    else if (asExpenseAcc(from) && to.type === 'courant') msg = `Cet argent qui revient de ${esc(from.name)} compte comme une recette.`;
+    else if (from.type === 'courant' && to.type === 'livret') msg = `Un virement n'est ni une dépense ni une recette : vos revenus du mois ne changent pas, mais « Il me reste » diminue de ${money(amt, true)} (mis de côté).`;
     else if (from.type === 'livret' && to.type === 'courant') msg = `Un virement n'est ni une dépense ni une recette : vos revenus du mois ne changent pas, mais « Il me reste » augmente de ${money(amt, true)}.`;
     box.innerHTML = `<h2>Après le virement</h2>${lines}${msg ? `<p class="sub" style="margin-top:8px">${msg}</p>` : ''}${base(from.id) - amt < 0 ? '<p class="neg small" style="margin-top:6px">Attention : le compte de départ passerait sous zéro.</p>' : ''}`;
   }
