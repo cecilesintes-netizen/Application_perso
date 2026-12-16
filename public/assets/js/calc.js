@@ -199,13 +199,56 @@ export function scheduleEnd(sc) {
   return sc.endDate || null;
 }
 /** Toutes les échéances d'une période, avec leur état (confirmée, sautée, à venir). */
+/* Opérations saisies à la main (bouton +) qui correspondent à une échéance du calendrier :
+   même type, libellé proche (ou salaire ↔ salaire), à 10 jours près. On les rattache à
+   l'échéance pour ne pas compter la même recette ou dépense deux fois. */
+const labelMatch = (a, b) => {
+  const x = normalize(a || '').trim();
+  const y = normalize(b || '').trim();
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+  return s.length >= 3 && (l.startsWith(s + ' ') || l.startsWith(s));
+};
+function manualMatches() {
+  return cached('match', () => {
+    const byOcc = txByOcc();
+    const map = new Map(); // sc.id|date -> tx
+    const used = new Set();
+    const scs = S.list('schedule').filter((sc) => sc.kind === 'income' || isExpenseSc(sc));
+    const txs = S.list('tx').filter((t) => !t.scheduleId && (t.type === 'income' || t.type === 'expense')).sort((a, b) => (a.date < b.date ? -1 : 1));
+    for (const t of txs) {
+      let best = null;
+      for (const sc of scs) {
+        if ((sc.kind === 'income') !== (t.type === 'income') || sc.kind === 'transfer') continue;
+        const ok = labelMatch(sc.label, t.label) || (sc.kind === 'income' && isSalarySc(sc) && isSalaryTx(t));
+        if (!ok) continue;
+        for (const d of occurrences(sc, addDays(t.date, -10), addDays(t.date, 10))) {
+          const k = sc.id + '|' + d;
+          if (byOcc.has(k) || map.has(k) || (sc.skips || []).includes(d)) continue;
+          const dist = Math.abs(diffDays(d, t.date));
+          if (!best || dist < best.dist) best = { k, dist };
+        }
+      }
+      if (best) {
+        map.set(best.k, t);
+        used.add(t.id);
+      }
+    }
+    return { map, used };
+  });
+}
+/** Opérations saisies à la main déjà rattachées à une échéance (à ne pas afficher deux fois). */
+export const matchedTxIds = () => manualMatches().used;
+
 export function occList(from, to) {
   return cached('ol' + from + to, () => {
     const byOcc = txByOcc();
+    const { map } = manualMatches();
     const out = [];
     for (const sc of S.list('schedule')) {
       for (const date of occurrences(sc, from, to)) {
-        const tx = byOcc.get(sc.id + '|' + date);
+        const tx = byOcc.get(sc.id + '|' + date) || map.get(sc.id + '|' + date);
         const skipped = (sc.skips || []).includes(date);
         out.push({ sc, date, tx, skipped, pending: !tx && !skipped, amount: tx ? tx.amount : Number(sc.amount) || 0 });
       }

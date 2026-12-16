@@ -1,6 +1,6 @@
 // Calendrier des obligatoires, fiche d'une échéance, crédits.
 import { S } from '../store.js';
-import { occList, occurrences, scheduleEnd, stats, currentKey, isCredit, addDays, dateIn, keyOf, period, isSpending, isExpenseSc, scCategory } from '../calc.js';
+import { occList, occurrences, scheduleEnd, stats, currentKey, isCredit, addDays, dateIn, keyOf, period, isSpending, isExpenseSc, scCategory, matchedTxIds, isSalarySc } from '../calc.js';
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, monthOf, monthLabel, capitalize, daysInMonth, sum } from '../utils.js';
 import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar, catName, accName, fold, bindFolds } from '../ui.js';
 import { bindOccButtons, occButtons, doneWord } from '../actions.js';
@@ -28,8 +28,9 @@ function occMeta(o) {
   } else if (isCredit(sc) && sc.endDate) {
     extra = `crédit · ${occurrences(sc, o.date, sc.endDate).length} échéances restantes`;
   }
-  if (sc.kind === 'transfer') return `${fmtDate(o.date)} · ${extra} · virement vers ${esc(accName(sc.toAccountId))}`;
-  return `${fmtDate(o.date)} · ${extra} · ${esc(sc.kind === 'income' ? 'revenu' : S.modeLabel(sc.mode || 'prelevement').toLowerCase())}`;
+  const shownDate = o.tx && o.tx.date !== o.date ? `${fmtDate(o.tx.date)} (prévu le ${fmtDate(o.date)})` : fmtDate(o.date);
+  if (sc.kind === 'transfer') return `${shownDate} · ${extra} · virement vers ${esc(accName(sc.toAccountId))}`;
+  return `${shownDate} · ${extra} · ${esc(sc.kind === 'income' ? 'revenu' : S.modeLabel(sc.mode || 'prelevement').toLowerCase())}`;
 }
 function occState(o) {
   if (o.tx) return `<span class="tag" style="background:var(--green-soft);color:var(--green)">${doneWord(o.sc)} ✓</span>`;
@@ -49,7 +50,8 @@ export function calendrier(root, params, query) {
   const isIn = (o) => o.sc.kind === 'income';
   const occ = occList(first, last).filter((o) => (vue === 'all' ? true : vue === 'in' ? isIn(o) : !isIn(o)));
   // Recettes saisies à la main (hors revenus réguliers du calendrier)
-  const extras = vue === 'out' ? [] : S.list('tx').filter((t) => t.type === 'income' && !t.scheduleId && t.date >= first && t.date <= last).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const matched = matchedTxIds();
+  const extras = vue === 'out' ? [] : S.list('tx').filter((t) => t.type === 'income' && !t.scheduleId && !matched.has(t.id) && t.date >= first && t.date <= last).sort((a, b) => (a.date < b.date ? -1 : 1));
   // Dépenses réellement faites (saisies avec + ou prélèvements confirmés)
   const spent = vue === 'in' ? [] : S.list('tx').filter((t) => isSpending(t) && t.date >= first && t.date <= last).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0)));
   const spentByDay = {};
@@ -58,7 +60,7 @@ export function calendrier(root, params, query) {
   for (const o of occ) (byDay[o.date] ||= []).push({ o });
   for (const t of extras) (byDay[t.date] ||= []).push({ t });
   // les prélèvements confirmés sont déjà affichés avec leur échéance
-  for (const t of spent) if (!t.scheduleId) (byDay[t.date] ||= []).push({ e: t });
+  for (const t of spent) if (!t.scheduleId && !matched.has(t.id)) (byDay[t.date] ||= []).push({ e: t });
   const link = (o) => '#/calendrier?' + new URLSearchParams({ m: month, vue, ...(sel ? { d: sel } : {}), ...o }).toString();
   const startDow = (new Date(first + 'T12:00:00').getDay() + 6) % 7;
   const cells = [];
@@ -99,13 +101,15 @@ export function calendrier(root, params, query) {
       ${days.length ? days.map((d) => `<a class="day-head" href="${link({ d: d.date })}" style="padding:12px 0 0"><b>${d.date === today ? 'Aujourd\'hui · ' + fmtDate(d.date) : fmtDayLong(d.date)}</b><span>Dépensé : <b class="neg">${money(sum(d.list, (t) => t.amount))}</b></span></a>${d.list.map((t) => expenseLine(t)).join('')}`).join('') : '<div class="empty" style="padding:14px">Aucune dépense ce mois-ci.</div>'}
       <div style="padding:10px 0"><a class="link-btn" href="#/ajout">+ Ajouter une dépense</a></div>`);
 
-  // Recettes du mois
-  const inOcc = occ.filter(isIn);
-  const received = sum(inOcc.filter((o) => o.tx), (o) => o.amount) + sum(extras, (t) => t.amount);
+  // Recettes du mois de budget (d'un salaire au suivant), comme la carte Résultat
+  const bp = period(keyOf(sel));
+  const inOcc = occList(bp.start, bp.end).filter((o) => isIn(o) && !(bp.salary && o.pending && isSalarySc(o.sc)));
+  const extrasP = S.list('tx').filter((t) => t.type === 'income' && !t.scheduleId && !matched.has(t.id) && t.date >= bp.start && t.date <= bp.end).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const received = sum(inOcc.filter((o) => o.tx), (o) => o.amount) + sum(extrasP, (t) => t.amount);
   const inPending = inOcc.filter((o) => o.pending);
   const inToCome = sum(inPending, (o) => o.amount);
-  const receivedList = [...inOcc.filter((o) => o.tx).map((o) => ({ date: o.date, o })), ...extras.map((t) => ({ date: t.date, t }))].sort((a, b) => (a.date < b.date ? -1 : 1));
-  const recettesCard = vue === 'out' ? '' : fold('cal-in', `<h2>Recettes du mois</h2><b class="pos">${signed(received + inToCome, true)}</b>`, `
+  const receivedList = [...inOcc.filter((o) => o.tx).map((o) => ({ date: o.tx.date, o })), ...extrasP.map((t) => ({ date: t.date, t }))].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const recettesCard = vue === 'out' ? '' : fold('cal-in', `<h2>Recettes du mois <span class="sub" style="font-weight:400;display:block">du ${fmtDate(bp.start)} au ${fmtDate(bp.end)}</span></h2><b class="pos">${signed(received + inToCome, true)}</b>`, `
       <div class="grid2" style="margin:8px 0"><div class="stat"><span class="label">Déjà reçu</span><b class="pos">${money(received, true)}</b></div><div class="stat"><span class="label">Encore à recevoir</span><b>${money(inToCome, true)}</b></div></div>
       ${inPending.map((o) => line(o, true)).join('')}
       ${receivedList.map(({ o, t }) => (t ? extraLine(t) : line(o, false))).join('')}
