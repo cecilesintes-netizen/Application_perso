@@ -18,7 +18,7 @@ export function ajoutMulti(root) {
   }
   const blank = (prev) => ({ id: newId(), amount: '', label: '', categoryId: '', catTouched: false, mode: prev?.mode || 'carte', date: prev?.date || todayISO() });
   const rows = [];
-  for (let i = 0; i < 5; i++) rows.push(blank(rows[i - 1]));
+  rows.push(blank());
   let accountId = S.courant()?.id || accounts[0].id;
 
   const modeOpts = () => S.modes().map((m) => [m.id, m.label]);
