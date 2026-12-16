@@ -37,3 +37,11 @@ Puis ouvrez l’adresse affichée (http://localhost:8787).
 - Code PIN demandé à chaque ouverture et après 15 minutes d'inactivité ; 5 erreurs obligent à se reconnecter.
 - Chaque personne ne voit que ses propres données.
 - Inscription seulement avec le code d'invitation, et 2 comptes au maximum.
+
+## Variante : Cloudflare Pages (adresse en .pages.dev)
+
+1. *Workers & Pages* › *Create* › *Pages* › *Import an existing Git repository* › `Application_perso`.
+2. Branche de production `claude/jolly-planck-68xa1b`, *Framework preset* `None`, *Build command* vide, *Build output directory* `public`.
+3. *Settings* › *Bindings* › *Add* › *D1 database* : nom `DB`, base de votre choix (les tables se créent toutes seules).
+4. *Settings* › *Variables and Secrets* › *Add* : `INVITE_CODE` (type *Secret*).
+5. Une liaison ou une variable ne compte qu'à la mise en ligne suivante : relancez un déploiement ou envoyez une modification sur GitHub.
