@@ -6,6 +6,7 @@ import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toas
 import { bindOccButtons, occButtons, doneWord } from '../actions.js';
 import { go, back } from '../router.js';
 import { withdrawalMeta } from './ops.js';
+import { toConfirm, confirmCard } from './confirm.js';
 
 export const SC_TYPES = {
   fixe: { label: 'Charge fixe', color: '#257DE0' },
@@ -90,16 +91,15 @@ export function calendrier(root, params, query) {
   const dayTotal = spentByDay[sel] || 0;
   const dayHtml = dayItems.map(({ o, t, e }) => (e ? expenseLine(e) : t ? extraLine(t) : line(o, true))).join('');
 
-  // Dépenses du mois, jour par jour
-  const days = [];
-  for (const t of spent) {
-    let d = days[days.length - 1];
-    if (!d || d.date !== t.date) days.push((d = { date: t.date, list: [] }));
-    d.list.push(t);
-  }
-  const spentCard = vue === 'in' ? '' : fold('cal-spent', `<h2>Dépenses jour par jour</h2><b>${signed(-sum(spent, (t) => t.amount), true)}</b>`, `
-      ${days.length ? days.map((d) => `<a class="day-head" href="${link({ d: d.date })}" style="padding:12px 0 0"><b>${d.date === today ? 'Aujourd\'hui · ' + fmtDate(d.date) : fmtDayLong(d.date)}</b><span>Dépensé : <b class="neg">${money(sum(d.list, (t) => t.amount))}</b></span></a>${d.list.map((t) => expenseLine(t)).join('')}`).join('') : '<div class="empty" style="padding:14px">Aucune dépense ce mois-ci.</div>'}
-      <div style="padding:10px 0"><a class="link-btn" href="#/ajout">+ Ajouter une dépense</a></div>`);
+  // À confirmer sur le mois de budget du jour choisi (à la place de la liste jour par jour)
+  const cp = period(keyOf(sel));
+  const conf = toConfirm(cp);
+  const confFilter = (o) => (vue === 'all' ? true : vue === 'in' ? isIn(o) : !isIn(o));
+  conf.late = conf.late.filter(confFilter);
+  conf.upcoming = conf.upcoming.filter(confFilter);
+  const confOffset = actionable.length;
+  actionable.push(...conf.late, ...conf.upcoming);
+  const confirmHtml = confirmCard(conf, confOffset, cp.key === currentKey() ? 'À confirmer ce mois-ci' : `À confirmer · du ${fmtDate(cp.start)} au ${fmtDate(cp.end)}`) || `<div class="card"><h2>À confirmer ce mois-ci</h2><p class="sub">Tout est confirmé ✓</p></div>`;
 
   // Recettes du mois de budget (d'un salaire au suivant), comme la carte Résultat
   const bp = period(keyOf(sel));
@@ -162,7 +162,7 @@ export function calendrier(root, params, query) {
     </div>
     <div class="card tight"><div class="row" style="padding-top:12px"><h2>${fmtDayLong(sel)}</h2>${dayTotal ? `<span class="sub">Dépensé : <b class="neg">${money(dayTotal)}</b></span>` : ''}</div>
       ${dayHtml || '<div class="empty" style="padding:14px">Rien ce jour-là.</div>'}</div>
-    ${vue === 'in' ? recettesCard + depensesCard : spentCard + depensesCard + recettesCard}
+    ${vue === 'in' ? confirmHtml + recettesCard : confirmHtml + depensesCard + recettesCard}
     <a class="card row" href="#/credits" style="color:inherit"><b>Mes crédits</b><span class="muted">›</span></a>
   </div>`;
   bindOccButtons(root, actionable);

@@ -1,10 +1,11 @@
 // Accueil (« Il me reste ») et début de mois (méthode Kakeibo).
 import { S } from '../store.js';
-import { stats, notifications, currentKey, period, periodName, goalInfo, addDays, livretSplit, occList, isSalarySc } from '../calc.js';
+import { stats, notifications, currentKey, period, periodName, goalInfo, addDays, livretSplit } from '../calc.js';
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, addMonths, monthLabel, round2, parseAmount, sum, capitalize } from '../utils.js';
-import { bar, toast, catName, fold, bindFolds } from '../ui.js';
+import { bar, toast, catName } from '../ui.js';
 import { occButtons, bindOccButtons } from '../actions.js';
 import { go } from '../router.js';
+import { toConfirm } from './confirm.js';
 
 function noteHtml(n, i) {
   switch (n.type) {
@@ -34,25 +35,8 @@ function noteHtml(n, i) {
 export function home(root) {
   const st = stats();
   const s = S.settings();
-  const all = notifications();
-  // Tout ce qui reste à confirmer sur le mois de budget : en retard, aujourd'hui et à venir
-  const today = todayISO();
-  const late = all.filter((n) => n.type === 'confirm').map((n) => n.o);
-  const upcoming = st.isCurrent ? occList(addDays(today, 1), st.p.end).filter((o) => o.pending && !(st.p.salary && isSalarySc(o.sc))) : [];
-  const occs = [...late, ...upcoming];
-  const notes = all.filter((n) => n.type !== 'confirm' && n.type !== 'tomorrow');
-  const sign = (o) => (o.sc.kind === 'income' ? 1 : -1);
-  const kindWord = (o) => (o.sc.kind === 'income' ? 'revenu' : o.sc.kind === 'transfer' ? 'virement permanent' : S.modeLabel(o.sc.mode || 'prelevement').toLowerCase());
-  const confirmLine = (o, i) => {
-    const tag = o.date < today ? '<span class="tag" style="background:var(--orange-soft);color:var(--orange-strong)">en retard</span>' : o.date === today ? '<span class="tag" style="background:var(--orange-soft);color:var(--orange-strong)">aujourd\'hui</span>' : o.date === addDays(today, 1) ? '<span class="tag">demain</span>' : '';
-    return `<div class="item" style="flex-wrap:wrap"><a href="#/echeance/${o.sc.id}" style="color:inherit;flex:1;min-width:0"><div>${esc(o.sc.label)} ${tag}</div><div class="meta">${fmtDayLong(o.date)} · ${esc(kindWord(o))}</div></a><b class="${sign(o) > 0 ? 'pos' : ''}">${signed(sign(o) * o.amount)}</b>
-      <div style="width:100%">${occButtons(o, i)}</div></div>`;
-  };
-  const confirmCard = occs.length
-    ? fold('home-confirm', `<h2>À confirmer ce mois-ci <span class="sub" style="font-weight:400">(${occs.length}${late.length ? ` · ${late.length} en retard` : ''})</span></h2><b>${signed(sum(occs, (o) => sign(o) * o.amount), true)}</b>`,
-      `${late.map((o, i) => confirmLine(o, i)).join('')}${upcoming.length && late.length ? '<div class="sub" style="padding:10px 0 0">À venir d\'ici la fin du mois</div>' : ''}${upcoming.map((o, i) => confirmLine(o, late.length + i)).join('')}
-      <p class="sub" style="padding:8px 0 10px">Confirmez quand c'est passé sur votre compte. Un revenu arrivé en avance peut être confirmé dès maintenant.</p>`)
-    : '';
+  const notes = notifications();
+  const occs = notes.map((n) => n.o);
   const courant = S.courant();
   const w = st.week;
   const target = st.target;
@@ -63,7 +47,7 @@ export function home(root) {
       <a class="pill-btn" href="#/mouvements">Mouvements</a></div>
     ${courant && courant.openingDate > st.p.start && courant.openingDate <= st.p.end ? `<div class="note info"><b>Premier mois :</b> les dépenses faites entre le ${fmtDate(st.p.start)} et le ${fmtDate(courant.openingDate)} ne sont pas encore connues. Ajoutez-les avec le bouton + pour que « Il me reste » soit juste (elles ne changeront pas le solde du compte).</div>` : ''}
     ${notes.length ? `<div class="notes">${notes.slice(0, 6).map(noteHtml).join('')}</div>` : ''}
-    ${confirmCard}
+    ${(() => { const c = toConfirm(st.p); const n = c.late.length + c.upcoming.length; return n ? `<a class="note info" href="#/calendrier" style="display:block"><b>À confirmer ce mois-ci :</b> ${n} élément${n > 1 ? 's' : ''}${c.upcoming.length ? ` dont ${c.upcoming.length} à venir` : ''}. Voir la liste dans le calendrier ›</a>` : ''; })()}
     <section class="hero" aria-label="Il me reste">
       <div class="k">Il me reste à dépenser jusqu'au ${fmtDate(st.p.end)}</div>
       <div class="amount ${st.reste < 0 ? 'neg' : ''}">${money(st.reste, true)}</div>
@@ -98,7 +82,6 @@ export function home(root) {
     <a class="card row" href="#/analyse" style="color:inherit"><span><b>Pourquoi je finis à découvert ?</b><span class="sub" style="display:block">Analyse du mois et conseils</span></span><span class="muted">›</span></a>
   </div>`;
   bindOccButtons(root, occs);
-  bindFolds(root);
 }
 
 /* ---------------- Début de mois (Kakeibo) ---------------- */
