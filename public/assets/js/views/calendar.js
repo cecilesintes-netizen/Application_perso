@@ -6,6 +6,7 @@ import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toas
 import { bindOccButtons, occButtons, doneWord } from '../actions.js';
 import { go, back } from '../router.js';
 import { toConfirm, confirmCard } from './confirm.js';
+import { withdrawalMeta } from './ops.js';
 
 export const SC_TYPES = {
   fixe: { label: 'Charge fixe', color: '#257DE0' },
@@ -81,7 +82,22 @@ export function calendrier(root, params, query) {
     ${(o.tx || o.skipped) && showButtons ? `<div style="width:100%"><button class="link-btn small" data-act="occ-undo" data-i="${i}">Annuler</button></div>` : ''}</div>`;
   };
   const extraLine = (t) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)} <span class="tag" style="background:var(--green-soft);color:var(--green)">reçu ✓</span></div><div class="meta">${fmtDate(t.date)} · recette ponctuelle · ${esc(catName(t.categoryId))}</div></div><b class="pos">${signed(t.amount)}</b></a>`;
+  const expenseLine = (t, withDate = false) => {
+    if (t.type === 'transfer') return `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label || 'Versement ' + accName(t.toAccountId))}</div><div class="meta">${withDate ? fmtDate(t.date) + ' · ' : ''}${esc(catName(scCategory({ kind: 'transfer', toAccountId: t.toAccountId })))} · virement vers ${esc(accName(t.toAccountId))} (compté en dépense)</div></div><b>${signed(-t.amount)}</b></a>`;
+    return `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)}</div><div class="meta">${withDate ? fmtDate(t.date) + ' · ' : ''}${esc(catName(t.categoryId))} · ${esc(S.modeLabel(t.mode))}${t.scheduleId ? ' · du calendrier' : ''}${t.note ? ' · ' + esc(t.note) : ''}${withdrawalMeta(t)}</div></div><b>${signed(-t.amount)}</b></a>`;
+  };
 
+
+  // Dépenses du mois, jour par jour (liste repliable)
+  const days = [];
+  for (const t of spent) {
+    let d = days[days.length - 1];
+    if (!d || d.date !== t.date) days.push((d = { date: t.date, list: [] }));
+    d.list.push(t);
+  }
+  const spentCard = vue === 'in' ? '' : fold('cal-spent', `<h2>Dépenses jour par jour</h2><b>${signed(-sum(spent, (t) => t.amount), true)}</b>`, `
+      ${days.length ? days.map((d) => `<a class="day-head" href="${link({ d: d.date })}" style="padding:12px 0 0"><b>${d.date === today ? 'Aujourd\'hui · ' + fmtDate(d.date) : fmtDayLong(d.date)}</b><span>Dépensé : <b class="neg">${money(sum(d.list, (t) => t.amount))}</b></span></a>${d.list.map((t) => expenseLine(t)).join('')}`).join('') : '<div class="empty" style="padding:14px">Aucune dépense ce mois-ci.</div>'}
+      <div style="padding:10px 0"><a class="link-btn" href="#/ajout">+ Ajouter une dépense</a></div>`);
 
   // À confirmer sur le mois de budget du jour choisi (à la place de la liste jour par jour)
   const cp = period(keyOf(sel));
@@ -152,7 +168,7 @@ export function calendrier(root, params, query) {
       <div class="cal" style="margin-top:10px">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span class="dow">${d}</span>`).join('')}${cells.join('')}</div>
       <div class="legend" style="margin-top:10px">${legend.join('')}</div>
     </div>
-    ${vue === 'in' ? confirmHtml + recettesCard : confirmHtml + depensesCard + recettesCard}
+    ${vue === 'in' ? confirmHtml + recettesCard : confirmHtml + spentCard + depensesCard + recettesCard}
     <a class="card row" href="#/credits" style="color:inherit"><b>Mes crédits</b><span class="muted">›</span></a>
   </div>`;
   bindOccButtons(root, actionable);
