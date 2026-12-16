@@ -276,3 +276,9 @@ table.multi td:nth-child(5) { width: 130px; }
 table.multi td:nth-child(6) { width: 140px; }
 table.multi td:nth-child(7) { width: 40px; }
 table.multi tr.bad input, table.multi tr.bad select { border-color: var(--red); background: #fff5f4; }
+
+/* Boutons de confirmation dans la liste « À confirmer ce mois-ci » */
+details.fold .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+details.fold .actions button { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--field); background: #fff; color: var(--ink-2); font-size: 13px; }
+details.fold .actions button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+details.fold .actions button.ghost { border-color: transparent; color: var(--sub); }
