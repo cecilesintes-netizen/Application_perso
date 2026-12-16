@@ -2,7 +2,7 @@
 import { S } from '../store.js';
 import { occList, occurrences, scheduleEnd, stats, currentKey, isCredit, addDays, dateIn } from '../calc.js';
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, monthOf, monthLabel, capitalize, daysInMonth, sum } from '../utils.js';
-import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar } from '../ui.js';
+import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar, catName } from '../ui.js';
 import { bindOccButtons, occButtons } from '../actions.js';
 import { go, back } from '../router.js';
 
@@ -13,6 +13,7 @@ export const SC_TYPES = {
   fractionne: { label: 'Paiement fractionné', color: '#D92D73' },
   revenu: { label: 'Revenu', color: '#067647' },
 };
+const EXTRA_COLOR = '#32D583';
 export const scType = (sc) => (sc.kind === 'income' ? 'revenu' : sc.type || 'fixe');
 const FREQ = { monthly: 'mensuelle', yearly: 'annuelle', installments: 'en plusieurs fois' };
 
@@ -37,38 +38,72 @@ function occState(o) {
 /* ---------------- Calendrier ---------------- */
 export function calendrier(root, params, query) {
   const month = query.get('m') || monthOf(todayISO());
+  const vue = ['out', 'in'].includes(query.get('vue')) ? query.get('vue') : 'all';
   const today = todayISO();
   const sel = query.get('d') || (monthOf(today) === month ? today : `${month}-01`);
   const first = `${month}-01`;
   const last = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
-  const occ = occList(first, last);
+  const isIn = (o) => o.sc.kind === 'income';
+  const occ = occList(first, last).filter((o) => (vue === 'all' ? true : vue === 'in' ? isIn(o) : !isIn(o)));
+  // Recettes saisies à la main (hors revenus réguliers du calendrier)
+  const extras = vue === 'out' ? [] : S.list('tx').filter((t) => t.type === 'income' && !t.scheduleId && t.date >= first && t.date <= last).sort((a, b) => (a.date < b.date ? -1 : 1));
   const byDay = {};
-  for (const o of occ) (byDay[o.date] ||= []).push(o);
+  for (const o of occ) (byDay[o.date] ||= []).push({ o });
+  for (const t of extras) (byDay[t.date] ||= []).push({ t });
+  const link = (o) => '#/calendrier?' + new URLSearchParams({ m: month, vue, ...(sel ? { d: sel } : {}), ...o }).toString();
   const startDow = (new Date(first + 'T12:00:00').getDay() + 6) % 7;
   const cells = [];
   for (let i = 0; i < startDow; i++) cells.push('<span></span>');
   for (let d = 1; d <= daysInMonth(month); d++) {
     const iso = dateIn(month, d);
-    const dots = (byDay[iso] || []).slice(0, 3).map((o) => `<i style="background:${o.skipped ? '#C9CDD4' : SC_TYPES[scType(o.sc)].color};${o.tx ? 'opacity:.45' : ''}"></i>`).join('');
-    cells.push(`<a href="#/calendrier?m=${month}&d=${iso}" class="${iso === today ? 'today' : ''}" aria-pressed="${iso === sel}" aria-label="${fmtDayLong(iso)}${byDay[iso] ? ', ' + byDay[iso].length + ' échéance(s)' : ''}">${d}<span class="dots">${dots}</span></a>`);
+    const dots = (byDay[iso] || []).slice(0, 3).map(({ o, t }) => (t ? `<i style="background:${EXTRA_COLOR}"></i>` : `<i style="background:${o.skipped ? '#C9CDD4' : SC_TYPES[scType(o.sc)].color};${o.tx ? 'opacity:.45' : ''}"></i>`)).join('');
+    const n = (byDay[iso] || []).length;
+    cells.push(`<a href="${link({ d: iso })}" class="${iso === today ? 'today' : ''}" aria-pressed="${iso === sel}" aria-label="${fmtDayLong(iso)}${n ? ', ' + n + ' élément(s)' : ''}">${d}<span class="dots">${dots}</span></a>`);
   }
-  const dayList = byDay[sel] || [];
-  const toCome = occ.filter((o) => o.pending && o.date >= today && o.sc.kind !== 'income');
-  const actionable = [...dayList, ...toCome];
-  const line = (o, i, showButtons) => `<div class="item" style="flex-wrap:wrap"><a href="#/echeance/${o.sc.id}" style="color:inherit;flex:1;min-width:0"><div>${esc(o.sc.label)} ${occState(o)}</div><div class="meta">${occMeta(o)}</div></a><b class="${o.sc.kind === 'income' ? 'pos' : ''}">${signed(o.sc.kind === 'income' ? o.amount : -o.amount)}</b>
+
+  const actionable = [];
+  const line = (o, showButtons) => {
+    const i = actionable.push(o) - 1;
+    return `<div class="item" style="flex-wrap:wrap"><a href="#/echeance/${o.sc.id}" style="color:inherit;flex:1;min-width:0"><div>${esc(o.sc.label)} ${occState(o)}</div><div class="meta">${occMeta(o)}</div></a><b class="${isIn(o) ? 'pos' : ''}">${signed(isIn(o) ? o.amount : -o.amount)}</b>
     ${showButtons && o.pending && o.date <= today ? `<div class="note warn" style="width:100%;margin-top:6px;padding:8px 10px">${occButtons(o, i)}</div>` : ''}
     ${(o.tx || o.skipped) && showButtons ? `<div style="width:100%"><button class="link-btn small" data-act="occ-undo" data-i="${i}">Annuler</button></div>` : ''}</div>`;
+  };
+  const extraLine = (t) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)} <span class="tag" style="background:var(--green-soft);color:var(--green)">reçu ✓</span></div><div class="meta">${fmtDate(t.date)} · recette ponctuelle · ${esc(catName(t.categoryId))}</div></div><b class="pos">${signed(t.amount)}</b></a>`;
+
+  const dayItems = byDay[sel] || [];
+  const dayHtml = dayItems.map(({ o, t }) => (t ? extraLine(t) : line(o, true))).join('');
+
+  // Recettes du mois
+  const inOcc = occ.filter(isIn);
+  const received = sum(inOcc.filter((o) => o.tx), (o) => o.amount) + sum(extras, (t) => t.amount);
+  const inPending = inOcc.filter((o) => o.pending);
+  const inToCome = sum(inPending, (o) => o.amount);
+  const receivedList = [...inOcc.filter((o) => o.tx).map((o) => ({ date: o.date, o })), ...extras.map((t) => ({ date: t.date, t }))].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const recettesCard = vue === 'out' ? '' : `<div class="card tight"><div class="row" style="padding-top:12px"><h2>Recettes du mois</h2><b class="pos">${signed(received + inToCome, true)}</b></div>
+      <div class="grid2" style="margin:8px 0"><div class="stat"><span class="label">Déjà reçu</span><b class="pos">${money(received, true)}</b></div><div class="stat"><span class="label">Encore à recevoir</span><b>${money(inToCome, true)}</b></div></div>
+      ${inPending.map((o) => line(o, true)).join('')}
+      ${receivedList.map(({ o, t }) => (t ? extraLine(t) : line(o, false))).join('')}
+      ${!inPending.length && !receivedList.length ? '<div class="empty" style="padding:14px">Aucune recette ce mois-ci.</div>' : ''}
+      <div class="row" style="padding:10px 0"><a class="link-btn" href="#/ajout?type=income">+ Recette ponctuelle</a><a class="link-btn" href="#/echeance/new?kind=income">+ Revenu régulier</a></div></div>`;
+
+  const toCome = occ.filter((o) => o.pending && o.date >= today && !isIn(o));
+  const depensesCard = vue === 'in' ? '' : `<div class="card tight"><div class="row" style="padding-top:12px"><h2>Dépenses encore à venir</h2><b>${signed(-sum(toCome, (o) => o.amount), true)}</b></div>
+      ${toCome.length ? toCome.map((o) => line(o, false)).join('') : '<div class="empty" style="padding:14px">Plus rien à venir ce mois-ci.</div>'}</div>`;
+
+  const legend = Object.entries(SC_TYPES).filter(([k]) => (vue === 'all' ? true : vue === 'in' ? k === 'revenu' : k !== 'revenu')).map(([, t]) => `<span><i style="background:${t.color}"></i>${t.label}</span>`);
+  if (vue !== 'out') legend.push(`<span><i style="background:${EXTRA_COLOR}"></i>Recette ponctuelle</span>`);
+
   root.innerHTML = `<div class="screen">
-    <div class="head"><h1>Calendrier</h1><a class="pill-btn" href="#/echeance/new">+ Échéance</a></div>
+    <div class="head"><h1>Calendrier</h1><a class="pill-btn" href="#/echeance/new${vue === 'in' ? '?kind=income' : ''}">+ ${vue === 'in' ? 'Revenu' : 'Échéance'}</a></div>
+    <div class="seg">${[['all', 'Tout'], ['out', 'Dépenses'], ['in', 'Recettes']].map(([v, l]) => `<a href="${link({ vue: v })}"${v === vue ? ' aria-current="true"' : ''}>${l}</a>`).join('')}</div>
     <div class="card">
-      <div class="period"><a class="icon-btn" href="#/calendrier?m=${addMonths(month, -1)}" aria-label="Mois précédent">‹</a><div class="label"><b>${capitalize(monthLabel(month))}</b></div><a class="icon-btn" href="#/calendrier?m=${addMonths(month, 1)}" aria-label="Mois suivant">›</a></div>
+      <div class="period"><a class="icon-btn" href="${link({ m: addMonths(month, -1), d: '' })}" aria-label="Mois précédent">‹</a><div class="label"><b>${capitalize(monthLabel(month))}</b></div><a class="icon-btn" href="${link({ m: addMonths(month, 1), d: '' })}" aria-label="Mois suivant">›</a></div>
       <div class="cal" style="margin-top:10px">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span class="dow">${d}</span>`).join('')}${cells.join('')}</div>
-      <div class="legend" style="margin-top:10px">${Object.values(SC_TYPES).map((t) => `<span><i style="background:${t.color}"></i>${t.label}</span>`).join('')}</div>
+      <div class="legend" style="margin-top:10px">${legend.join('')}</div>
     </div>
     <div class="card tight"><div style="padding-top:12px"><h2>${fmtDayLong(sel)}</h2></div>
-      ${dayList.length ? dayList.map((o, i) => line(o, i, true)).join('') : '<div class="empty" style="padding:14px">Rien de prévu ce jour-là.</div>'}</div>
-    <div class="card tight"><div class="row" style="padding-top:12px"><h2>Encore à venir ce mois-ci</h2><b>${signed(-sum(toCome, (o) => o.amount), true)}</b></div>
-      ${toCome.length ? toCome.map((o, i) => line(o, dayList.length + i, false)).join('') : '<div class="empty" style="padding:14px">Plus rien à venir ce mois-ci.</div>'}</div>
+      ${dayHtml || '<div class="empty" style="padding:14px">Rien de prévu ce jour-là.</div>'}</div>
+    ${vue === 'in' ? recettesCard + depensesCard : depensesCard + recettesCard}
     <a class="card row" href="#/credits" style="color:inherit"><b>Mes crédits</b><span class="muted">›</span></a>
   </div>`;
   bindOccButtons(root, actionable);
