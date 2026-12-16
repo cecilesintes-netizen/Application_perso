@@ -47,6 +47,11 @@ export function home(root) {
   root.innerHTML = `<div class="screen">
     <div class="head"><div><div class="kicker">${fmtDayLong(todayISO())}</div><h1>${s.name ? 'Bonjour ' + esc(s.name) : 'Mon budget'}</h1></div>
       <a class="pill-btn" href="#/mouvements">Mouvements</a></div>
+    ${courant ? `<a class="card row" href="#/mouvements?acc=${courant.id}" style="color:inherit;align-items:center" aria-label="Solde du ${esc(courant.name)}">
+      <div><div class="sub">Solde ${esc(courant.name.toLowerCase().startsWith('compte') ? 'du ' + courant.name.toLowerCase() : 'de ' + courant.name)} aujourd'hui</div>
+      <div style="font-size:28px;font-weight:700;line-height:1.2" class="${st.balance < 0 ? 'neg' : ''}">${money(st.balance)}</div>
+      <div class="small ${st.projected < 0 ? 'neg' : 'muted'}">Prévu le ${fmtDate(st.p.end)} : ${money(st.projected)}</div></div>
+      <span class="muted" aria-hidden="true">›</span></a>` : ''}
     ${courant && courant.openingDate > st.p.start && courant.openingDate <= st.p.end ? `<div class="note info"><b>Premier mois :</b> les dépenses faites entre le ${fmtDate(st.p.start)} et le ${fmtDate(courant.openingDate)} ne sont pas encore connues. Ajoutez-les avec le bouton + pour que « Il me reste » soit juste (elles ne changeront pas le solde du compte).</div>` : ''}
     ${notes.length ? `<div class="notes">${notes.slice(0, 6).map(noteHtml).join('')}</div>` : ''}
     ${(() => { const c = toConfirm(st.p); const n = c.late.length + c.upcoming.length; return n ? `<a class="note info" href="#/calendrier" style="display:block"><b>À confirmer ce mois-ci :</b> ${n} élément${n > 1 ? 's' : ''}${c.upcoming.length ? ` dont ${c.upcoming.length} à venir` : ''}. Voir la liste dans le calendrier ›</a>` : ''; })()}
