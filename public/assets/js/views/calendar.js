@@ -2,7 +2,7 @@
 import { S } from '../store.js';
 import { occList, occurrences, scheduleEnd, stats, currentKey, isCredit, addDays, dateIn, keyOf, period } from '../calc.js';
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, monthOf, monthLabel, capitalize, daysInMonth, sum } from '../utils.js';
-import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar, catName, accName } from '../ui.js';
+import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar, catName, accName, fold, bindFolds } from '../ui.js';
 import { bindOccButtons, occButtons, doneWord } from '../actions.js';
 import { go, back } from '../router.js';
 import { withdrawalMeta } from './ops.js';
@@ -92,9 +92,9 @@ export function calendrier(root, params, query) {
     if (!d || d.date !== t.date) days.push((d = { date: t.date, list: [] }));
     d.list.push(t);
   }
-  const spentCard = vue === 'in' ? '' : `<div class="card tight"><div class="row" style="padding-top:12px"><h2>Dépenses jour par jour</h2><b>${signed(-sum(spent, (t) => t.amount), true)}</b></div>
+  const spentCard = vue === 'in' ? '' : fold('cal-spent', `<h2>Dépenses jour par jour</h2><b>${signed(-sum(spent, (t) => t.amount), true)}</b>`, `
       ${days.length ? days.map((d) => `<a class="day-head" href="${link({ d: d.date })}" style="padding:12px 0 0"><b>${d.date === today ? 'Aujourd\'hui · ' + fmtDate(d.date) : fmtDayLong(d.date)}</b><span>Dépensé : <b class="neg">${money(sum(d.list, (t) => t.amount))}</b></span></a>${d.list.map((t) => expenseLine(t)).join('')}`).join('') : '<div class="empty" style="padding:14px">Aucune dépense ce mois-ci.</div>'}
-      <div style="padding:10px 0"><a class="link-btn" href="#/ajout">+ Ajouter une dépense</a></div></div>`;
+      <div style="padding:10px 0"><a class="link-btn" href="#/ajout">+ Ajouter une dépense</a></div>`);
 
   // Recettes du mois
   const inOcc = occ.filter(isIn);
@@ -102,17 +102,17 @@ export function calendrier(root, params, query) {
   const inPending = inOcc.filter((o) => o.pending);
   const inToCome = sum(inPending, (o) => o.amount);
   const receivedList = [...inOcc.filter((o) => o.tx).map((o) => ({ date: o.date, o })), ...extras.map((t) => ({ date: t.date, t }))].sort((a, b) => (a.date < b.date ? -1 : 1));
-  const recettesCard = vue === 'out' ? '' : `<div class="card tight"><div class="row" style="padding-top:12px"><h2>Recettes du mois</h2><b class="pos">${signed(received + inToCome, true)}</b></div>
+  const recettesCard = vue === 'out' ? '' : fold('cal-in', `<h2>Recettes du mois</h2><b class="pos">${signed(received + inToCome, true)}</b>`, `
       <div class="grid2" style="margin:8px 0"><div class="stat"><span class="label">Déjà reçu</span><b class="pos">${money(received, true)}</b></div><div class="stat"><span class="label">Encore à recevoir</span><b>${money(inToCome, true)}</b></div></div>
       ${inPending.map((o) => line(o, true)).join('')}
       ${receivedList.map(({ o, t }) => (t ? extraLine(t) : line(o, false))).join('')}
       ${!inPending.length && !receivedList.length ? '<div class="empty" style="padding:14px">Aucune recette ce mois-ci.</div>' : ''}
-      <div class="row" style="padding:10px 0"><a class="link-btn" href="#/ajout?type=income">+ Recette ponctuelle</a><a class="link-btn" href="#/echeance/new?kind=income">+ Revenu régulier</a></div></div>`;
+      <div class="row" style="padding:10px 0"><a class="link-btn" href="#/ajout?type=income">+ Recette ponctuelle</a><a class="link-btn" href="#/echeance/new?kind=income">+ Revenu régulier</a></div>`);
 
   const toCome = occ.filter((o) => o.pending && o.date >= today && !isIn(o));
   const hasTransfers = toCome.some((o) => o.sc.kind === 'transfer');
-  const depensesCard = vue === 'in' ? '' : `<div class="card tight"><div class="row" style="padding-top:12px"><h2>${hasTransfers ? 'Dépenses et virements à venir' : 'Dépenses encore à venir'}</h2><b>${signed(-sum(toCome, (o) => o.amount), true)}</b></div>
-      ${toCome.length ? toCome.map((o) => line(o, false)).join('') : '<div class="empty" style="padding:14px">Plus rien à venir ce mois-ci.</div>'}</div>`;
+  const depensesCard = vue === 'in' ? '' : fold('cal-tocome', `<h2>${hasTransfers ? 'Dépenses et virements à venir' : 'Dépenses encore à venir'}</h2><b>${signed(-sum(toCome, (o) => o.amount), true)}</b>`, `
+      ${toCome.length ? toCome.map((o) => line(o, false)).join('') : '<div class="empty" style="padding:14px">Plus rien à venir ce mois-ci.</div>'}`);
 
   const legend = Object.entries(SC_TYPES).filter(([k]) => (vue === 'all' ? true : vue === 'in' ? k === 'revenu' : k !== 'revenu')).map(([, t]) => `<span><i style="background:${t.color}"></i>${t.label}</span>`);
   if (vue !== 'out') legend.push(`<span><i style="background:${EXTRA_COLOR}"></i>Recette ponctuelle</span>`);
@@ -151,6 +151,7 @@ export function calendrier(root, params, query) {
     <a class="card row" href="#/credits" style="color:inherit"><b>Mes crédits</b><span class="muted">›</span></a>
   </div>`;
   bindOccButtons(root, actionable);
+  bindFolds(root);
 }
 
 /* ---------------- Ajouter / modifier une échéance ---------------- */
@@ -404,7 +405,7 @@ export function echeances(root, params, query) {
       const list = shown.filter((x) => x.type === t && !x.ended).sort((a, b) => ((a.next || '9') < (b.next || '9') ? -1 : 1));
       if (!list.length) return '';
       const m = sum(list, (x) => perMonth(x.sc));
-      return `<div class="card tight"><div class="row" style="padding-top:12px"><h2><i class="dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${SC_TYPES[t].color};margin-right:6px"></i>${SC_TYPES[t].label}${list.length > 1 ? 's' : ''}</h2><b>${money(m, true)}/mois</b></div>${list.map(line).join('')}</div>`;
+      return fold('ech-' + t, `<h2><i class="dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${SC_TYPES[t].color};margin-right:6px"></i>${SC_TYPES[t].label}${list.length > 1 ? 's' : ''} <span class="sub" style="font-weight:400">(${list.length})</span></h2><b>${money(m, true)}/mois</b>`, list.map(line).join(''));
     })
     .join('');
   const ended = shown.filter((x) => x.ended);
@@ -420,7 +421,8 @@ export function echeances(root, params, query) {
     </div>
     <div class="seg">${[['all', 'Tout'], ['out', 'Dépenses'], ['transfer', 'Virements'], ['in', 'Revenus']].map(([v, l]) => `<a href="#/echeances?vue=${v}"${v === vue ? ' aria-current="true"' : ''}>${l}</a>`).join('')}</div>
     ${groups || '<div class="card empty">Aucune échéance ici. Ajoutez vos prélèvements, abonnements, crédits ou virements permanents.</div>'}
-    ${ended.length ? `<div class="card tight"><div style="padding-top:12px"><h2>Terminées</h2></div>${ended.map(line).join('')}</div>` : ''}
+    ${ended.length ? fold('ech-ended', `<h2>Terminées <span class="sub" style="font-weight:400">(${ended.length})</span></h2>`, ended.map(line).join(''), false) : ''}
     <a class="btn block secondary" href="#/calendrier">Voir dans le calendrier</a>
   </div>`;
+  bindFolds(root);
 }

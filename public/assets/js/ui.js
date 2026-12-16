@@ -236,3 +236,30 @@ export function goalPhotoStyle(g) {
   const c = g.color || '#257DE0';
   return g.photoId ? `background-image:url('/api/photos/${esc(g.photoId)}')` : `background:linear-gradient(135deg, ${c}, ${c}99)`;
 }
+
+/* ---------------- Cartes repliables (état mémorisé sur l'appareil) ---------------- */
+const FOLD_KEY = 'mbFold';
+const foldState = () => {
+  try {
+    return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}');
+  } catch {
+    return {};
+  }
+};
+/** Carte dépliable : header = contenu de la ligne de titre, body = la liste. */
+export function fold(id, header, body, defaultOpen = true) {
+  const s = foldState();
+  const open = id in s ? s[id] : defaultOpen;
+  return `<details class="card tight fold" data-fold="${esc(id)}"${open ? ' open' : ''}><summary class="row" style="padding:12px 0">${header}<span class="fold-chev" aria-hidden="true">›</span></summary>${body}</details>`;
+}
+export function bindFolds(root) {
+  root.querySelectorAll('details[data-fold]').forEach((d) =>
+    d.addEventListener('toggle', () => {
+      const s = foldState();
+      s[d.dataset.fold] = d.open;
+      try {
+        localStorage.setItem(FOLD_KEY, JSON.stringify(s));
+      } catch {}
+    }),
+  );
+}

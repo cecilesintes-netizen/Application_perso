@@ -252,3 +252,11 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 #splits [data-split] input:focus, #splits [data-split] select:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
 .split-line { font-size: 12px; margin-top: 2px; }
 .split-line b { font-weight: 600; }
+
+/* Cartes repliables */
+details.fold > summary { list-style: none; cursor: pointer; gap: 8px; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary > h2 { flex: 1; margin: 0; }
+details.fold .fold-chev { display: inline-block; font-size: 20px; line-height: 1; color: var(--sub); transform: rotate(90deg); transition: transform .15s; }
+details.fold:not([open]) .fold-chev { transform: rotate(0deg); }
+details.fold:not([open]) > summary { padding-bottom: 12px; }
