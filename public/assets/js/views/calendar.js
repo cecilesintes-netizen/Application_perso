@@ -160,8 +160,8 @@ export function calendrier(root, params, query) {
       <div class="cal" style="margin-top:10px">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span class="dow">${d}</span>`).join('')}${cells.join('')}</div>
       <div class="legend" style="margin-top:10px">${legend.join('')}</div>
     </div>
-    <div class="card tight"><div class="row" style="padding-top:12px"><h2>${fmtDayLong(sel)}</h2>${dayTotal ? `<span class="sub">Dépensé : <b class="neg">${money(dayTotal)}</b></span>` : ''}</div>
-      ${dayHtml || '<div class="empty" style="padding:14px">Rien ce jour-là.</div>'}</div>
+    ${dayHtml ? `<div class="card tight"><div class="row" style="padding-top:12px"><h2>${fmtDayLong(sel)}</h2>${dayTotal ? `<span class="sub">Dépensé : <b class="neg">${money(dayTotal)}</b></span>` : ''}</div>
+      ${dayHtml}</div>` : ''}
     ${vue === 'in' ? confirmHtml + recettesCard : confirmHtml + depensesCard + recettesCard}
     <a class="card row" href="#/credits" style="color:inherit"><b>Mes crédits</b><span class="muted">›</span></a>
   </div>`;
