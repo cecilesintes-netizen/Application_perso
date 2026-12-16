@@ -5,7 +5,6 @@ import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2,
 import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar, catName, accName, fold, bindFolds } from '../ui.js';
 import { bindOccButtons, occButtons, doneWord } from '../actions.js';
 import { go, back } from '../router.js';
-import { withdrawalMeta } from './ops.js';
 import { toConfirm, confirmCard } from './confirm.js';
 
 export const SC_TYPES = {
@@ -83,13 +82,6 @@ export function calendrier(root, params, query) {
   };
   const extraLine = (t) => `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)} <span class="tag" style="background:var(--green-soft);color:var(--green)">reçu ✓</span></div><div class="meta">${fmtDate(t.date)} · recette ponctuelle · ${esc(catName(t.categoryId))}</div></div><b class="pos">${signed(t.amount)}</b></a>`;
 
-  const expenseLine = (t, withDate = false) => {
-    if (t.type === 'transfer') return `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label || 'Versement ' + accName(t.toAccountId))}</div><div class="meta">${withDate ? fmtDate(t.date) + ' · ' : ''}${esc(catName(scCategory({ kind: 'transfer', toAccountId: t.toAccountId })))} · virement vers ${esc(accName(t.toAccountId))} (compté en dépense)</div></div><b>${signed(-t.amount)}</b></a>`;
-    return `<a class="item" href="#/ajout?id=${t.id}"><div><div>${esc(t.label)}</div><div class="meta">${withDate ? fmtDate(t.date) + ' · ' : ''}${esc(catName(t.categoryId))} · ${esc(S.modeLabel(t.mode))}${t.scheduleId ? ' · du calendrier' : ''}${t.note ? ' · ' + esc(t.note) : ''}${withdrawalMeta(t)}</div></div><b>${signed(-t.amount)}</b></a>`;
-  };
-  const dayItems = byDay[sel] || [];
-  const dayTotal = spentByDay[sel] || 0;
-  const dayHtml = dayItems.map(({ o, t, e }) => (e ? expenseLine(e) : t ? extraLine(t) : line(o, true))).join('');
 
   // À confirmer sur le mois de budget du jour choisi (à la place de la liste jour par jour)
   const cp = period(keyOf(sel));
@@ -160,8 +152,6 @@ export function calendrier(root, params, query) {
       <div class="cal" style="margin-top:10px">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span class="dow">${d}</span>`).join('')}${cells.join('')}</div>
       <div class="legend" style="margin-top:10px">${legend.join('')}</div>
     </div>
-    ${dayHtml ? `<div class="card tight"><div class="row" style="padding-top:12px"><h2>${fmtDayLong(sel)}</h2>${dayTotal ? `<span class="sub">Dépensé : <b class="neg">${money(dayTotal)}</b></span>` : ''}</div>
-      ${dayHtml}</div>` : ''}
     ${vue === 'in' ? confirmHtml + recettesCard : confirmHtml + depensesCard + recettesCard}
     <a class="card row" href="#/credits" style="color:inherit"><b>Mes crédits</b><span class="muted">›</span></a>
   </div>`;
