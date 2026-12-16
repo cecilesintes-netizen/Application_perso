@@ -1,6 +1,6 @@
 // Calendrier des obligatoires, fiche d'une échéance, crédits.
 import { S } from '../store.js';
-import { occList, occurrences, scheduleEnd, stats, currentKey, isCredit, addDays, dateIn } from '../calc.js';
+import { occList, occurrences, scheduleEnd, stats, currentKey, isCredit, addDays, dateIn, keyOf, period } from '../calc.js';
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, monthOf, monthLabel, capitalize, daysInMonth, sum } from '../utils.js';
 import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, bar, catName, accName } from '../ui.js';
 import { bindOccButtons, occButtons, doneWord } from '../actions.js';
@@ -118,8 +118,27 @@ export function calendrier(root, params, query) {
   if (vue !== 'out') legend.push(`<span><i style="background:${EXTRA_COLOR}"></i>Recette ponctuelle</span>`);
   if (vue !== 'in') legend.push('<span><b class="neg" style="font-size:11px">−45</b>&nbsp;Dépensé ce jour-là (€)</span>');
 
+  // Résultat de la période de paie (du jour de paie au jour de paie suivant) qui contient le jour choisi
+  const rp = period(keyOf(sel));
+  const rs = stats(rp.key);
+  const isNow = today >= rp.start && today <= rp.end;
+  const isPast = today > rp.end;
+  const resNow = round2(rs.incomeActual - rs.spent);
+  const resEnd = round2(rs.income - rs.spent - rs.mandatoryToCome);
+  const saved = round2(rs.netSaved + rs.transfersToCome);
+  const pLink = (d) => link({ m: monthOf(d), d });
+  const resultCard = `<div class="card" id="result">
+      <div class="period"><a class="icon-btn" href="${pLink(addDays(rp.start, -1))}" aria-label="Période de paie précédente">‹</a><div class="label"><b>Résultat</b><span class="sub">du ${fmtDate(rp.start)} au ${fmtDate(rp.end)}</span></div><a class="icon-btn" href="${pLink(addDays(rp.end, 1))}" aria-label="Période de paie suivante">›</a></div>
+      <div class="item"><span>Recettes reçues</span><b class="pos">${signed(rs.incomeActual)}</b></div>
+      <div class="item"><span>Dépenses faites</span><b>${signed(-rs.spent)}</b></div>
+      <div class="item" style="border-bottom:0"><span><b>${isPast ? 'Résultat de la période' : 'Résultat à ce jour'}</b></span><b class="${resNow < 0 ? 'neg' : 'pos'}" style="font-size:20px">${signed(resNow)}</b></div>
+      ${rs.incomeToCome || rs.mandatoryToCome ? `<p class="sub" style="margin-top:4px">${isPast ? 'Non confirmé' : 'Encore à venir'} : ${rs.incomeToCome ? `+${money(rs.incomeToCome)} de recettes` : ''}${rs.incomeToCome && rs.mandatoryToCome ? ' et ' : ''}${rs.mandatoryToCome ? `−${money(rs.mandatoryToCome)} de prélèvements` : ''}.<br><b>Résultat prévu fin de période : <span class="${resEnd < 0 ? 'neg' : 'pos'}">${signed(resEnd)}</span></b></p>` : ''}
+      ${saved > 0 ? `<p class="sub" style="margin-top:4px">Virements vers l'épargne${isNow ? ' (faits et prévus)' : ''} : ${money(saved)}. Ce n'est pas une dépense, ils ne sont pas retirés du résultat.</p>` : ''}
+    </div>`;
+
   root.innerHTML = `<div class="screen">
     <div class="head"><h1>Calendrier</h1><div style="display:flex;gap:6px"><a class="pill-btn" href="#/echeances" style="background:#fff;color:var(--ink-2);border:1px solid var(--field)">Toutes</a><a class="pill-btn" href="#/echeance/new${vue === 'in' ? '?kind=income' : ''}">+ ${vue === 'in' ? 'Revenu' : 'Échéance'}</a></div></div>
+    ${resultCard}
     <div class="seg">${[['all', 'Tout'], ['out', 'Dépenses'], ['in', 'Recettes']].map(([v, l]) => `<a href="${link({ vue: v })}"${v === vue ? ' aria-current="true"' : ''}>${l}</a>`).join('')}</div>
     <div class="card">
       <div class="period"><a class="icon-btn" href="${link({ m: addMonths(month, -1), d: '' })}" aria-label="Mois précédent">‹</a><div class="label"><b>${capitalize(monthLabel(month))}</b></div><a class="icon-btn" href="${link({ m: addMonths(month, 1), d: '' })}" aria-label="Mois suivant">›</a></div>
