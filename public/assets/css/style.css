@@ -282,3 +282,10 @@ details.fold .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8p
 details.fold .actions button { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--field); background: #fff; color: var(--ink-2); font-size: 13px; }
 details.fold .actions button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
 details.fold .actions button.ghost { border-color: transparent; color: var(--sub); }
+
+/* Bloc noir : « Il me reste » et solde du compte courant côte à côte */
+.hero .hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.hero .hero-top > div:first-child { flex: 1; min-width: 0; }
+.hero .hero-bal { flex: 0 0 auto; max-width: 46%; text-align: right; color: #fff; border-left: 1px solid #343842; padding-left: 12px; }
+.hero .hero-bal .bal { font-size: 24px; font-weight: 700; margin-top: 4px; white-space: nowrap; }
+.hero .hero-bal .neg, .hero .hero-bal .bal.neg { color: #fda29b; }
