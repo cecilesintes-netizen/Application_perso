@@ -4,6 +4,7 @@ import { asExpenseAcc, isWithdrawalLabel, withdrawalInfo, accountBalance, accoun
 import { money, signed, esc, fmtDate, fmtDayLong, todayISO, parseAmount, round2, addMonths, sum, normalize, monthLabel } from '../utils.js';
 import { topbar, seg, chips, bindChoices, choice, options, categoryOptions, toast, confirmBox, catName, accName, amountClass } from '../ui.js';
 import { go, back } from '../router.js';
+import { entryTabs } from './multi.js';
 
 /* ---------------- Ajouter / modifier une opération ---------------- */
 export function ajout(root, params, query) {
@@ -72,6 +73,7 @@ export function ajout(root, params, query) {
     const title = editing ? 'Modifier l\'opération' : isT ? 'Virement entre comptes' : 'Nouvelle opération';
     root.innerHTML = `<div class="screen no-nav">
       <div class="topbar"><button class="link-btn" data-act="cancel">Annuler</button><h1>${title}</h1><div></div></div>
+      ${editing ? '' : entryTabs(false)}
       ${seg('type', [['expense', 'Dépense'], ['income', 'Recette'], ['transfer', 'Virement']], st.type)}
       ${isT ? transferFields() : opFields()}
       <div class="form-error" id="err" role="alert"></div>

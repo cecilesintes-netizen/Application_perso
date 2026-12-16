@@ -260,3 +260,19 @@ details.fold > summary > h2 { flex: 1; margin: 0; }
 details.fold .fold-chev { display: inline-block; font-size: 20px; line-height: 1; color: var(--sub); transform: rotate(90deg); transition: transform .15s; }
 details.fold:not([open]) .fold-chev { transform: rotate(0deg); }
 details.fold:not([open]) > summary { padding-bottom: 12px; }
+
+/* Saisie multiple (tableau) */
+.multi-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table.multi { border-collapse: separate; border-spacing: 0 6px; min-width: 700px; width: 100%; }
+table.multi th { font-size: 12px; font-weight: 600; color: var(--sub); text-align: left; padding: 8px 4px 0; white-space: nowrap; }
+table.multi td { padding: 0 3px; vertical-align: middle; }
+table.multi td.n { font-size: 12px; color: var(--sub); width: 18px; text-align: center; }
+table.multi input, table.multi select { height: 42px; border-radius: 10px; border: 1px solid var(--field); padding: 0 8px; font-size: 16px; background: #fff; width: 100%; min-width: 0; }
+table.multi input:focus, table.multi select:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+table.multi td:nth-child(2) { width: 92px; }
+table.multi td:nth-child(3) { min-width: 150px; }
+table.multi td:nth-child(4) { width: 150px; }
+table.multi td:nth-child(5) { width: 130px; }
+table.multi td:nth-child(6) { width: 140px; }
+table.multi td:nth-child(7) { width: 40px; }
+table.multi tr.bad input, table.multi tr.bad select { border-color: var(--red); background: #fff5f4; }
